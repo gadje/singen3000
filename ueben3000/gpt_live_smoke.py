@@ -119,12 +119,12 @@ def metrics(truth,candidate):
             "ties_on_note":count((0,1,2,3,5,7,8),lambda e:e[7] or e[8]),
             "all_events_exact":Counter(a)==Counter(b)}
 
-def live(out):
+def live(out, *, sol_only=False):
     # The fixture directory was built without any credential present.
     if not os.environ.get("OPENAI_API_KEY"):
         print("LIVE_SMOKE_BLOCKED: GitHub repository secret OPENAI_API_KEY is missing",flush=True)
         return 2
-    provider=OpenAIProvider(allow_remote=True,budget_usd="1",max_calls=8,max_output_tokens=8192,max_input_tokens=20000)
+    provider=OpenAIProvider(allow_remote=True,budget_usd="0.20" if sol_only else "1",max_calls=2 if sol_only else 8,max_output_tokens=8192,max_input_tokens=20000)
     truth=read_json(out/"truth.json")
     results=[]; overall={"transcription":"not_run","layout":"not_run"}
     def tracked(model,prompt,spec,crop,schema):
@@ -138,7 +138,7 @@ def live(out):
         return raw
     try:
         try:
-            ok=transcribe(out/"prepared",out/"run",tracked)
+            ok=transcribe(out/"prepared",out/"run",tracked,allow_astra=not sol_only)
             if ok:
                 receipt=assemble(out/"prepared",out/"run",out/"assembled")
                 candidate=read_json(out/"run"/"0001.json")["draft"]
@@ -153,6 +153,8 @@ def live(out):
             overall["transcription_error"]=str(e)
             # Do not make extra network calls after transport/API/budget failure.
             return 1
+        if sol_only:
+            return 0 if overall["transcription"]=="exact" else 1
         # Layout is separate from known-scope transcription: a layout problem
         # cannot conceal the accuracy result. Uses the same budget provider.
         m=read_json(out/"manifest.json")
@@ -180,7 +182,7 @@ def live(out):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("mode",choices=("generate","live")); p.add_argument("out",type=Path)
+    p.add_argument("mode",choices=("generate","live","sol-only")); p.add_argument("out",type=Path)
     a=p.parse_args()
     if a.mode=="generate": generate(a.out.resolve())
-    else: raise SystemExit(live(a.out.resolve()))
+    else: raise SystemExit(live(a.out.resolve(),sol_only=a.mode=="sol-only"))
