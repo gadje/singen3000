@@ -80,10 +80,11 @@ def mega_fetch(dest):
     key=base64.urlsafe_b64decode(url.fragment+"="*((-len(url.fragment))%4))
     need(len(key)==32,"Unexpected MEGA key format")
     req=urllib.request.Request("https://g.api.mega.co.nz/cs?id=1",
-        data=json.dumps([{"a":"g","g":1,"p":"NLxSgIIb"}]).encode(),headers={"Content-Type":"application/json"})
+        data=json.dumps([{"a":"g","g":1,"ssl":1,"p":"NLxSgIIb"}]).encode(),headers={"Content-Type":"application/json"})
     with urllib.request.urlopen(req,timeout=30) as f: result=json.load(f)[0]
     need(isinstance(result,dict) and result.get("s")==sizes["kiiro.zip"],"MEGA reply size mismatch or download unavailable")
     raw=urllib.parse.urlparse(result.get("g",""))
+    print(f"MEGA endpoint scheme: {raw.scheme}; hostname: {raw.hostname}",flush=True)
     need(raw.scheme=="https" and raw.hostname and
          raw.hostname.endswith((".userstorage.mega.co.nz",".userstorage.mega.nz")),"Untrusted MEGA download endpoint")
     aes=bytes(a^b for a,b in zip(key[:16],key[16:]))
