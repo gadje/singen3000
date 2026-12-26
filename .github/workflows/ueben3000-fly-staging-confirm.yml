@@ -121,11 +121,13 @@ jobs:
               print("Exit fields:",{k:e.get(k) for k in ("exit_code","guest_exit_code","signal","guest_signal","oom_killed","requested_stop","restarting","exited_at")},flush=True)
               return e
           def guest_ok(e):
-              return not any(e.get(k) for k in ("exit_code","guest_exit_code","guest_signal","oom_killed","requested_stop","restarting"))
+              return (e.get("exit_code")==0 and e.get("guest_exit_code")==0
+                      and e.get("guest_signal") in (-1,0,None) and e.get("signal") in (-1,0,None)
+                      and not any(e.get(k) for k in ("oom_killed","requested_stop","restarting")))
           print("Machine currently stopped; existing volume attached",flush=True)
           first=latest_exit(m)
           log=logs()
-          require(guest_ok(first) and "First staging boot: queue created" in log and "Main child exited" in log, "First guest boot not proven successful; leaving stopped")
+          require(guest_ok(first) and "First staging boot: queue created" in log and "Main child exited normally with code: 0" in log, "First guest boot not proven successful; leaving stopped")
           if "Staging persistence verified on second boot" in log:
               print("Two boots already recorded; no new startup",flush=True)
           else:
