@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "profile_id": "choir-d3",
+  "status": "required_pending_implementation_and_verification",
+  "applies_to": [
+    "Shisakune Symphonic",
+    "Shisakune Smooth",
+    "TIGER Disco",
+    "Kiiro Soft",
+    "Alex Floarea Awaken"
+  ],
+  "pitch": {
+    "source": "model_native_pitch_prediction",
+    "sustained_deviation_scale": 0.5,
+    "retain_native_transitions": true,
+    "octave_shift": false
+  },
+  "phoneme_timing": {
+    "source": "model_native_duration_prediction",
+    "preserve_reviewed_syllable_and_note_grid": true,
+    "artificial_consonant_reinforcement": false,
+    "fixed_consonant_frame_fallback": false
+  },
+  "phrasing": {
+    "avoid_hard_note_and_rest_masking": true,
+    "retain_natural_phrase_boundaries": true
+  },
+  "quality_gate": {
+    "missing_native_model_or_unverified_implementation": "block",
+    "require_each_voice_independently": true,
+    "require_matched_loudness_reference_audition": true,
+    "require_score_time_and_pitch_verification": true,
+    "require_subjective_quality_approval_before_full_release": true
+  },
+  "note": "D3 settings are the target profile for all five selected configurations. Exact model-specific inference, diffusion, control, and mixing parameters must be recovered and verified rather than guessed. This file records the required migration configuration; it is not evidence that the worker implements it. Do not cut over or release audio using the prior acoustic-only fixed-pitch path."
+}
