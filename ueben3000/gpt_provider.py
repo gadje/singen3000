@@ -72,6 +72,15 @@ class OpenAIProvider:
 
     def __call__(self, model,prompt,spec,crop,schema):
         validate_spec(spec)
+        return self._image_response(model,prompt,spec,crop,schema,"ueben_notation_chunk")
+
+    def layout(self,model,prompt,spec,crop,schema):
+        # A distinct, validated scope for full-page layout discovery.
+        from gpt_layout import validate_page_spec
+        validate_page_spec(spec)
+        return self._image_response(model,prompt,spec,crop,schema,"ueben_layout_page")
+
+    def _image_response(self,model,prompt,spec,crop,schema,format_name):
         if not isinstance(crop,bytes) or not 0<len(crop)<=8*1024*1024 or sha(crop)!=spec["crop_sha256"]:
             raise ProviderError("Source crop integrity check failed")
         if crop.startswith(b"\x89PNG\r\n\x1a\n"): typ="png"
@@ -88,11 +97,11 @@ class OpenAIProvider:
             "input":[
                 {"role":"developer","content":[{"type":"input_text","text":prompt}]},
                 {"role":"user","content":[
-                    {"type":"input_text","text":"Transcribe this exact source scope: "+json.dumps(spec,sort_keys=True)},
+                    {"type":"input_text","text":"Inspect this exact source scope: "+json.dumps(spec,sort_keys=True)},
                     {"type":"input_image","image_url":"data:image/"+typ+";base64,"+base64.b64encode(crop).decode(),"detail":"high"},
                 ]},
             ],
-            "text":{"format":{"type":"json_schema","name":"ueben_notation_chunk","schema":schema,"strict":True}},
+            "text":{"format":{"type":"json_schema","name":format_name,"schema":schema,"strict":True}},
         }
         # The count endpoint receives the same private input as generation.
         counted=self._request("/input_tokens",common)
