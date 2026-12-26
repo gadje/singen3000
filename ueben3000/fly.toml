@@ -1,0 +1,18 @@
+# Staging only. No public HTTP/TCP service, no live-site integration.
+# Do not run fly launch/deploy blindly: provision exactly one volume-backed
+# one-shot Machine, restart policy "no", and verify it stops after its command.
+# Provisioning is a separate, deliberate step; committing this config does not deploy.
+app = "ueben3000-renderer"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[[mounts]]
+  source = "renderer_data"
+  destination = "/data"
+
+[[vm]]
+  cpu_kind = "performance"
+  cpus = 4
+  memory = "8gb"
