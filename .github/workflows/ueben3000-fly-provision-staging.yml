@@ -1,0 +1,76 @@
+name: Üben3000 provision private Fly staging
+# One-time, explicitly approved staging provisioning only. No PRs, forks, or schedules.
+on:
+  push:
+    branches:
+      - ueben3000-renderer-migration
+    paths:
+      - '.github/workflows/ueben3000-fly-provision-staging.yml'
+permissions: {}
+concurrency:
+  group: ueben3000-fly-provision
+  cancel-in-progress: false
+
+jobs:
+  provision:
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Build private code-only staging image
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile ueben3000/fly_staging_boot.py ueben3000/fly_provision_staging.py
+          docker build --tag ueben-renderer:base ./ueben3000
+          staging="$(mktemp -d)"
+          cp ueben3000/fly_staging_boot.py "$staging/"
+          cat >"$staging/Dockerfile" <<'DOCKER'
+          FROM ueben-renderer:base
+          USER root
+          COPY fly_staging_boot.py /app/fly_staging_boot.py
+          ENTRYPOINT ["python", "/app/fly_staging_boot.py"]
+          CMD []
+          DOCKER
+          docker build --tag "registry.fly.io/ueben3000-renderer:staging-${GITHUB_SHA}" "$staging"
+          rm -rf "$staging"
+      - name: Rehearse two boots with disposable Docker volume
+        shell: bash
+        run: |
+          set -euo pipefail
+          volume="ueben-staging-ci-${GITHUB_RUN_ID}"
+          docker volume create "$volume" >/dev/null
+          trap 'docker volume rm "$volume" >/dev/null' EXIT
+          for n in 1 2; do
+            docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev --security-opt no-new-privileges --mount "type=volume,source=$volume,target=/data" "registry.fly.io/ueben3000-renderer:staging-${GITHUB_SHA}"
+          done
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
+        with:
+          version: '0.5.42'
+      - name: Authenticate private Fly registry
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl auth docker
+      - name: Push only code-only staging image to Fly registry
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="registry.fly.io/ueben3000-renderer:staging-${GITHUB_SHA}"
+          docker push "$image"
+          digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
+          [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[0-9a-f]{64}$ ]]
+          echo "ref=$digest" >> "$GITHUB_OUTPUT"
+      - name: Create one encrypted volume and test private machine
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          STAGING_IMAGE: ${{ steps.image.outputs.ref }}
+        run: python3 ueben3000/fly_provision_staging.py
+      - name: Remove runner registry credentials
+        if: always()
+        run: docker logout registry.fly.io
