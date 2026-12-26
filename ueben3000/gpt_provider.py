@@ -17,6 +17,31 @@ RATES = {SOL:(Decimal(2),Decimal(10)), ASTRA:(Decimal(8),Decimal(40))}
 BASE = "https://api.openai.com/v1/responses"
 MILLION = Decimal(1_000_000)
 
+# Only known, non-sensitive API error identifiers are permitted in logs.
+SAFE_ERROR_CODES = frozenset({
+    "rate_limit_exceeded", "slow_down", "flex_unavailable", "billing_not_active",
+    "credit_balance_exhausted", "api_key_spend_limit_exceeded",
+    "project_spend_limit_exceeded", "organization_spend_limit_exceeded",
+    "organization_usage_limit_exceeded", "insufficient_quota",
+    "billing_hard_limit_reached", "invalid_api_key", "model_not_found",
+    "invalid_request_error", "unsupported_value", "invalid_value",
+    "missing_required_parameter", "permission_denied",
+})
+
+def safe_error_label(raw):
+    try:
+        body=json.loads(raw)
+        error=body.get("error",{})
+        code=error.get("code")
+        kind=error.get("type")
+        if isinstance(code,str) and code in SAFE_ERROR_CODES:
+            return "code="+code
+        if isinstance(kind,str) and kind in SAFE_ERROR_CODES:
+            return "type="+kind
+    except (ValueError,TypeError,AttributeError):
+        pass
+    return "code=unknown"
+
 class ProviderError(RuntimeError):
     pass
 
@@ -65,8 +90,13 @@ class OpenAIProvider:
                 raise ProviderError("API response too large")
             return json.loads(raw)
         except urllib.error.HTTPError as e:
-            # Do not log request content, key, API body, or remote errors.
-            raise ProviderError(f"OpenAI API HTTP {e.code}; no automatic retry") from None
+            # Keep only allowlisted identifiers; never log API response bodies,
+            # request content, account identifiers or credentials.
+            try:
+                label=safe_error_label(e.read(65536))
+            except OSError:
+                label="code=unknown"
+            raise ProviderError(f"OpenAI API HTTP {e.code} ({label}); no automatic retry") from None
         except (urllib.error.URLError,TimeoutError,OSError,ValueError):
             raise ProviderError("OpenAI API transport or response failure; no automatic retry") from None
 
