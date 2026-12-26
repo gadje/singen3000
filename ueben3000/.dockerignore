@@ -1,0 +1,13 @@
+**
+!worker.py
+!job_format.py
+!render_job.py
+!runtime/
+!runtime/renderer.py
+!runtime/restore.py
+!runtime/verify.py
+!runtime/preferences.json
+!runtime/runtime-manifest.json
+!runtime/requirements.txt
+!dashboard.py
+!smoke_job.py

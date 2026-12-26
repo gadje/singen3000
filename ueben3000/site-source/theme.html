@@ -1,0 +1,71 @@
+<script data-theme-init>
+(()=>{
+ const root=document.documentElement,key='ueben3000-appearance'
+ const os=window.matchMedia?.('(prefers-color-scheme: dark)')
+ let mode='system'
+ function apply(value){
+  mode=['light','dark'].includes(value)?value:'system'
+  root.dataset.theme=mode==='system'?(os?.matches?'dark':'light'):mode
+  const menu=document.getElementById('appearance')
+  if(menu)menu.value=mode
+ }
+ function restore(){
+  try{apply(localStorage.getItem(key))}catch{apply(mode)}
+ }
+ restore()
+ os?.addEventListener?.('change',()=>apply(mode))
+ window.addEventListener('storage',e=>{if(e.key===key||e.key===null)apply(e.newValue)})
+ window.addEventListener('pageshow',e=>{if(e.persisted)restore()})
+ document.addEventListener('DOMContentLoaded',()=>{
+  const menu=document.getElementById('appearance')
+  if(!menu)return
+  menu.value=mode
+  menu.onchange=()=>{
+   apply(menu.value)
+   try{localStorage.setItem(key,mode)}catch{}
+  }
+ },{once:true})
+})()
+</script>
+<style>
+#appearance{appearance:none;display:inline-block;width:116px;min-width:0;min-height:44px;margin:0;padding:0 23px 0 32px;border:1px solid #736d9a55;border-radius:22px;cursor:pointer;color:#393458;font:500 16px system-ui;background-color:#ffffffac;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='%237c72ad' stroke-width='2'/%3E%3Cpath d='M12 3a9 9 0 0 0 0 18Z' fill='%237c72ad'/%3E%3C/svg%3E"),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%238d82b5' stroke-width='2'/%3E%3C/svg%3E");background-size:18px,10px;background-repeat:no-repeat;background-position:9px center,right 9px center}
+#appearance:focus-visible{outline:3px solid #ab8fe9;outline-offset:2px}
+.appearanceRow{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.appearanceRow a,.appearanceRow .back,.appearanceRow #library{display:inline-flex;align-items:center;color:#443577;font:600 16px system-ui;min-height:44px;margin:0;padding:0;text-decoration:none}
+.appearanceRow a:hover{text-decoration:underline}
+.account:has(#appearance){flex-wrap:wrap;gap:8px}
+.account #appearance{margin-left:auto}
+html[data-theme=dark]{color-scheme:dark;--panel:#1b1c31;--field:#292a44;--edge:#464764;--ink:#f4f2ff;--soft:#c2c2da;--accent:#d2beff;--mint:#90e6d5}
+html[data-theme=dark] body{color:var(--ink);background:linear-gradient(128deg,#191526,#111326 50%,#101e29) fixed}
+[data-theme=dark] :is(#appearance,button,select,input[type=number],input[type=password],textarea,.account button,.bottom input,#next,#tap,#sing button,#sing select,#sing input[type=number],#uploads button:not(#drop,#refresh),#own a){background-color:var(--field);color:var(--ink);border-color:var(--edge)}
+[data-theme=dark] :is(article,aside,main>section,#sing,#uploads,.unlock){background:var(--panel);color:var(--ink);border-color:var(--edge);box-shadow:0 6px 24px #06061638}
+[data-theme=dark] :is(.appearanceRow a,.appearanceRow #library,small,.unlock strong,main>a:not(.warmup),#uploads #feedback){color:var(--accent)}
+[data-theme=dark] :is(footer,#help,.hint,article small,.channel .row span,#sing small,#sing p,#notice,#audioNote,#iosHelp,article p,aside p){color:var(--soft)}
+[data-theme=dark] :is(#error,.unlock p,#sing [data-grade=bad]){color:#ffaac5}
+[data-theme=dark] :is(#words,#sing [data-grade=good]){color:var(--mint)}
+[data-theme=dark] :is(button,select,a):focus-visible{outline:3px solid #cbadff;outline-offset:2px}
+[data-theme=dark] :is(button,select,a):hover{border-color:#a696d0}
+[data-theme=dark] :is(nav button[aria-pressed=true],button.on,#sing .route [aria-pressed=true],#sing #singGo,#sing #retryZone,#uploads #choices button[aria-pressed=true],#uploads #publish,#own .steps a){background:#594986;border-color:#9784c9;color:white}
+[data-theme=dark] :is(#start,.actions #play,#tap:active,#tap.hit){background:var(--mint);color:#112c2e;border-color:transparent}
+[data-theme=dark] #sing #singGo[aria-pressed=true]{background:#923859}
+[data-theme=dark] :is(#sing .route,#sing .meters div,#own .return,#drop){background:#24253d;color:var(--ink)}
+[data-theme=dark] #drop.over{background:#194346}
+[data-theme=dark] #sing #zoneMap button[aria-pressed=true]{outline-color:var(--accent)}
+[data-theme=dark] :is(.channel,#items>div){border-color:var(--edge)}
+[data-theme=dark] :is(.effects input,#sing input[type=checkbox],input[type=checkbox]){accent-color:#ae95f3}
+[data-theme=dark] :is(.mix input,#verb){--rail:#45465e}
+[data-theme=dark] #verb{--c:#90e6d5}
+[data-theme=dark] :is(.score,.measure,#notation,#takes){color-scheme:light;background:#fcfbff;color:#24244e}
+[data-theme=dark] .warmup{background:#183938!important;color:#aff2e1}
+[data-theme=dark] .warmup[href="/library"]{background:#392e29!important;color:#ffddaa}
+[data-theme=dark] .warmup[href="/rhythm"]{background:#302747!important;color:#e1ceff}
+[data-theme=dark] .warmup[href="/melody"]{background:#40253a!important;color:#ffc9e6}
+[data-theme=dark] .warmup b{color:var(--ink)}
+[data-theme=dark] .deck #play{background:#fff195;color:#24244e}
+[data-theme=dark] .deck #home{background:transparent}
+[data-theme=dark] .deck #home:hover{background:#ffffff20}
+[data-theme=dark] .deck select:hover{background:#373857}
+[data-theme=dark] .unlock button{background:#574886}
+</style>
+<!--menu-->
+<select id="appearance" aria-label="Colour theme" title="Colour theme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select>

@@ -1,0 +1,20 @@
+export function template(s){
+ return (s.slice(0,s.indexOf('const music='))+
+ 'const music=@@music@@,scores=@@scores@@,starts=@@starts@@,printedBars=@@printedBars@@;\n'+s.slice(s.indexOf('const samples=')))
+ .replace('Percy Aldridge Grainger &nbsp; · &nbsp; Tenor solo &amp; mixed choir','@@composer@@ · @@parts@@ parts')
+ .replace('Brigg Fair, ','Score, ').replace('Brigg Fair score','Choir score').replaceAll('Brigg Fair','@@title@@').replace('Brigg-Fair.html','Singen3000.html')
+ .replace('Lincolnshire folk song · Grainger’s revised edition · 3/8 meter','Singen3000')
+ .replace('English vocals','Sung vocals').replace(/Playback bars 18.*?Loops use/,'Loops use')
+ .replace('max="108" step="1" value="54"> dotted-quarter','max="200" step="1" value="@@bpm@@"> quarter-note')
+ .replaceAll('max="103"','max="@@count@@"').replace('value="5" inputmode','value="@@initial@@" inputmode')
+ .replace('lastBar=5','lastBar=@@initial@@').replace('/ 103','/ @@count@@')
+ .replace(/voices=\[.*?\],colors=/,'voices=@@voices@@,colors=').replaceAll('colors[i]','colors[i%colors.length]')
+ .replace(/const robotFiles=.*/,'const robotFiles=@@audio@@')
+ .replace(/const quartet=.*/,"const quartet=voices.map((_,i)=>i<voices.length/2?'Violin':i<voices.length*.75?'Viola':'Cello')")
+ .replace('[0,-.55,-.28,.2,.4,.58][v]','(voices.length===1?0:1.1*v/(voices.length-1)-.55)')
+ .replace('if(n==7)','if(n===voices.length+1)')
+ .replace('options[7]','options[voices.length+1]')
+ .replace(/const marks=.*/,'const marks=@@marks@@').replace('b=printedBars[k]+','b=k+1+').replace('return v===0?Math.max(.32,val):val','return val')
+ .replace('b>=17&&b<=28','b>0&&printedBars[b]<=printedBars[b-1]').replace('♩. =','♩ =')
+ .replaceAll('rate*54','rate*@@bpm@@').replace('rate=n/54','rate=n/@@bpm@@').replace('Math.min(108,','Math.min(200,')
+}

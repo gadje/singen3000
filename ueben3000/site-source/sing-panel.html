@@ -1,0 +1,82 @@
+<style>
+#sing{margin:16px 0;background:#fff;border:1px solid #dedcec;border-radius:20px;box-shadow:0 6px 18px #3733560c;color:#292753;overflow:hidden;font:16px/1.45 system-ui,sans-serif}
+#sing summary{cursor:pointer;list-style:none;padding:15px 20px;display:flex;align-items:center;gap:12px}
+#sing summary::-webkit-details-marker{display:none}
+#sing summary:after{content:'+';font-size:23px;margin-left:auto}
+#sing[open] summary:after{content:'−'}
+#sing summary strong{font:600 1.24rem Georgia;white-space:nowrap}
+#sing summary svg{background:#e8f5f2;color:#17685e;border-radius:50%;padding:7px;box-sizing:content-box}
+#sing small,#sing p{color:#5d5c78;font-size:.91rem;margin:6px 0}
+#sing .inside{padding:0 20px 16px}
+#sing .controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#sing button,#sing select,#sing input[type=number]{background:#faf9ff;border:1px solid #d5d4e4;font:inherit;font-size:.94rem;color:inherit;padding:9px 12px;border-radius:10px;min-height:42px}
+#sing input[type=number]{width:94px}
+#sing label{display:flex;gap:7px;align-items:center;font-size:.92rem;white-space:nowrap;color:inherit}
+#sing [hidden]{display:none!important}
+#sing #singGo{background:#2c2a60;color:white;font-weight:600;padding-inline:18px}
+#sing #singGo[aria-pressed=true]{background:#983963}
+#sing .meters{margin-top:14px;display:grid;grid-template-columns:1fr 1.7fr 1.6fr;gap:8px}
+#sing .meters div{background:#f4f4fa;padding:9px 13px;border-radius:10px;min-width:0}
+#sing .meters small{display:block;font-size:.82rem;margin:0 0 2px}
+#sing .meters b{font-variant-numeric:tabular-nums;font-size:1.04rem}
+#sing [data-grade=bad]{color:#a12754}
+#sing [data-grade=good]{color:#08665d}
+#sing canvas{width:100%;height:180px;display:block;margin:10px 0;border-radius:12px;background:#22234c}
+#sing details summary{padding:10px 0;font-weight:600;font-size:.94rem}
+#sing #takes{max-height:206px;overflow:auto;display:grid;gap:5px}
+#sing #takes button{display:grid;grid-template-columns:1.1fr 1.3fr 1.3fr;text-align:left;gap:5px;align-items:center;font-size:.87rem;font-variant-numeric:tabular-nums}
+#sing #takes button:hover{border-color:#7561af}
+#sing input[type=checkbox]{accent-color:#302961;width:17px;height:17px}
+@media(max-width:620px){#sing .inside{padding:0 12px 12px}#sing summary{padding:12px}#sing summary small{font-size:.8rem}#sing .meters{gap:4px;grid-template-columns:.85fr 1.45fr 1.5fr}#sing .meters div{padding:7px}#sing .meters b{font-size:.88rem}#sing #takes button{padding:6px;font-size:.8rem}}
+#sing .route{display:inline-flex;gap:3px;border-radius:12px;padding:3px;background:#eeedf6;margin:0 0 12px}
+#sing .route button{border:0;background:transparent;min-height:38px;padding:7px 15px}
+#sing .route [aria-pressed=true]{color:white;background:#323160}
+#sing .route button:disabled{cursor:default}
+#sing #speakerHelp{margin:0 0 12px}
+#sing #zoneMap{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:7px;margin:12px 3px}
+#sing #zoneMap button{font-weight:600;background:#eff0f5;color:#67677e;border:0;padding:7px 3px;font-size:.88rem}
+#sing #zoneMap button[data-state=good],#sing .key .good{background:#c2eee1;color:#07584a}
+#sing #zoneMap button[data-state=partial]{background:linear-gradient(to top,#c2eee1 28%,#eff0f5 28%);color:#28474a}
+#sing #zoneMap button[data-state=work],#sing .key .work{background:#ffd3e0;color:#912047}
+#sing #zoneMap button[data-state=mixed],#sing .key .mixed{background:#ffebbe;color:#7a4806}
+#sing #zoneMap button[aria-pressed=true]{outline:2px solid #323160;outline-offset:2px}
+#sing .key{display:flex;gap:7px;flex-wrap:wrap;font-size:.84rem;margin:10px 0}
+#sing .key span{padding:3px 9px;border-radius:12px;background:#eff0f5;color:#51526b}
+#sing .zoneTitle{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0 8px}
+#sing #retryZone{background:#343365;color:white;font-weight:600}
+#sing #retryZone:disabled{opacity:.5}
+#sing #takes{display:block;max-height:490px;border-radius:12px;background:#fafafe}
+#sing .staffLine{overflow-x:auto;border-bottom:1px solid #e5e5ee}
+#sing .staffLine svg{margin:auto;max-width:none;height:auto}
+#sing .staffLine g[data-index]{cursor:pointer}
+#sing .staffLine g[data-index]:hover rect,#sing .staffLine g[data-index]:focus rect{fill:#7869bd19}
+#sing #zoneCount{display:block;margin:2px 0}
+#sing #passInfo{padding:9px 14px;border-radius:10px;background:#e4f6f1;color:#10584d;font-weight:600}
+#sing .meters b{overflow-wrap:anywhere}
+</style>
+<details id="sing"><summary><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg><strong>Sing along</strong><small id="singState">Pitch &amp; rhythm feedback</small></summary>
+<div class="inside">
+<div class="route" role="group" aria-label="Listening setup"><button id="headphones" aria-pressed="true">Headphones</button><button id="speakers" aria-pressed="false">Speakers</button></div>
+<div id="speakerHelp" hidden><p>Keep the volume low and sing close to the mic. The backing is quieter and the guide is off. When your voice blends with the backing, we’ll skip any notes we can’t hear clearly.</p><label><input id="noEcho" type="checkbox"> Turn off device echo cancellation</label><p>If you hear crackling, try this before starting. Keep the volume low so the mic picks up less backing.</p></div>
+<div class="controls"><label>My part <select id="singVoice"></select></label><label id="divisi" hidden>Split <select id="singSplit"><option>Upper</option><option>Lower</option></select></label>
+<button id="singGo" aria-pressed="false">Start singing</button>
+<label id="guideLabel"><input id="guideVoice" type="checkbox"> Quiet guide</label></div>
+<p id="singHint" role="status">Wear headphones. Hear the starting chord, your note and one bar of clicks before the other parts play. Your mic stays on this device. No recordings are saved.</p>
+<div id="singLive" hidden>
+<div id="passInfo" hidden></div><div class="meters"><div><small>Your note</small><b id="singNote">—</b></div><div><small>Pitch</small><b id="singPitch">—</b></div><div><small>Last entry</small><b id="singBeat">—</b></div></div>
+<canvas id="singPlot" aria-label="Target notes in lavender. Your voice is mint in tune and pink outside tolerance."></canvas>
+<p>Lavender bars show your part. Mint dots are in tune. Pink dots are sharp above the bar or flat below it.</p></div>
+<details id="singSettings"><summary>Pitch &amp; timing settings</summary>
+<div class="controls"><label>In tune <select id="pitchLimit"><option value="0.15">±0.15 semitones</option><option value="0.30" selected>±0.30 semitones</option><option value="0.50">±0.50 semitones</option></select></label>
+<label>On time <select id="timeLimit"><option value="0.08">±0.08 beats</option><option value="0.15" selected>±0.15 beats</option><option value="0.25">±0.25 beats</option></select></label>
+<label>Extra delay <input type="number" id="singDelay" step="10" value="0" min="-250" max="800"> ms</label></div>
+<p>Timing follows the BPM shown in the player. If every entry looks late, increase the extra delay. Wired headphones give the most reliable timing.</p></details>
+<details id="singLog" hidden><summary id="singSummary">Review notes</summary>
+<div class="zoneTitle"><b>How it sounded</b><button id="clearTake">Clear review</button></div>
+<div class="key"><span class="good">Sounding good</span><span class="mixed">A few notes to revisit</span><span class="work">Try another run</span><span>No notes yet</span></div>
+<div id="zoneMap" role="group" aria-label="Choose a section by playback bar"></div>
+<p>Pick a few bars to see how they sounded. A green underline means we heard part of the phrase and it sounded good. Try the pink sections again with Loop &amp; sing.</p>
+<div class="zoneTitle"><div><b id="zoneName"></b><small id="zoneCount"></small></div><button type="button" id="retryZone">Loop &amp; sing</button></div>
+<p>↑ Sharp · ↓ Flat · Pitch above each note is in semitones (st). Timing below is in beats. A dash means no clear entry. Tap a note to cue it.</p>
+<div id="takes"></div></details>
+</div></details>

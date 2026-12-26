@@ -1,0 +1,90 @@
+# Üben3000 — standalone renderer (migration phase 1)
+
+This directory separates the expensive DiffSinger inference step from ChatGPT and from the public choir website. It is an **offline, private worker** for explicitly reviewed phoneme/timing/pitch inputs. It does not retrieve PDFs, guess missing musical material, publish anything, change the live site, or run on a schedule. The existing website and publication workflow remain authoritative until a deliberate cutover.
+
+## What was recovered
+
+The existing Python 3.12 acoustic/vocoder engine and restoration/verification scripts are copied byte-for-byte from the 26 December 2026 runtime recovery. The lock includes model, config, embedding and archive fingerprints. The legacy acoustic renderer is not changed. Its inference subprocess sets seccomp restrictions before importing ONNX Runtime, disables telemetry, and requires explicit per-token language IDs when a voice supports languages. The original security posture and speaker assignments are retained.
+
+| Part | Undivided | First divisi | Second divisi |
+| --- | --- | --- | --- |
+| Soprano | Shisakune Symphonic | Shisakune Symphonic | Shisakune Smooth |
+| Alto | Shisakune Smooth | Shisakune Symphonic | TIGER Disco |
+| Tenor | Kiiro Soft | Kiiro Soft | Alex Floarea Awaken |
+| Bass | Alex Floarea Awaken | Kiiro Soft | Alex Floarea Awaken |
+
+Use the exact four bank releases in `runtime/runtime-manifest.json`: Shisakune Demo 4.5.1, TIGER DS v106, Hikuine Kiiro 1.31, Alex Floarea [ETERNAL] DS Wave 7. Obtain them through the respective authorised sources, check licence conditions, and retain packages privately. There are **no models or scores in this repository**. In the recovered environment, models occupy approximately 2.3 GiB; archives are about 2.0 GiB. Keep at least 6 GiB free for restoration; provision extra working/output/backup space separately (20 GB is a reasonable starting volume estimate, not a measured production requirement).
+
+`site-source/` contains the selected, reusable application source from the current Site checkout, excluding all score-specific pages and musical/audio/image assets, Site identity, generated keys/manifests, data and platform-specific build scaffolding. See its README. This snapshot is not the independent working frontend yet.
+
+## Run locally (Linux, Python 3.12)
+
+The legacy seccomp confinement requires Linux with libseccomp2. On macOS, use a Linux container/VM; do not disable the confinement to make it work.
+
+```sh
+cd ueben3000
+python3.12 -m venv .venv
+. .venv/bin/activate
+pip install -r runtime/requirements.txt
+umask 077
+export UEBEN_DATA=/absolute/path/to/private-render-data
+python worker.py init --archives /absolute/path/to/private-archives
+```
+
+The archive directory must contain the reviewed exact packages named `shisa.zip`, `kiiro.zip`, `alex.zip`, and the inner `TIGER_DS_v106.zip`. `init` verifies the archive digests, extracts into a fresh private runtime and runs actual synthesis probes. It refuses to overwrite an existing models directory. `verify` reruns the fingerprints and all five speaker probes. Never edit the installed source or model files in place; a future upgrade needs a versioned migration.
+
+### Synthetic smoke test
+
+```sh
+python -m unittest discover -s tests -v
+python smoke_job.py > "$UEBEN_DATA/smoke.json"
+python worker.py enqueue "$UEBEN_DATA/smoke.json"
+python worker.py run --limit 1
+python worker.py list
+```
+
+This generates an original two-note `la-la` technical probe, not any choir piece. A successful job produces separately aligned 44.1 kHz mono PCM WAV tracks, hashes and a report in a private `outputs/` directory. It ends in **Needs review**, not Published. The worker tests output count, exact sample alignment, voice identity, checksums and non-silent/finite inference. The output is scaled down only if necessary to avoid clipping. Listening and comparison against a verified score remain mandatory for actual rehearsal assets.
+
+### Queue operation
+
+```sh
+python worker.py enqueue /private/path/reviewed-job.json
+python worker.py list
+python worker.py run --limit 2
+python worker.py retry JOB_ID
+# ONLY after comparing the audio against the verified source and checking it:
+python worker.py approve JOB_ID
+```
+
+`enqueue` takes **reviewed model-ready phrases**, not a PDF, MusicXML file or the original Site's player JSON. See [job format](JOB_FORMAT.md). Queue and output data stay under `UEBEN_DATA`. Identical input is deduplicated; a second active revision for the same source hash is refused. A single worker holds an exclusive lock; `run` performs fresh model verification before taking up to two queued jobs, oldest first. Failed/interrupted jobs require explicit retry. Existing outputs are never overwritten by a retry. Approval does not grant distribution rights and does not publish. No cost-incurring perpetual worker or automation has been set up by this branch.
+
+For a local read-only overview:
+
+```sh
+python dashboard.py --data "$UEBEN_DATA"
+```
+
+Open `http://127.0.0.1:8765` on the same machine. The dashboard binds to loopback only. Do not turn it into a public HTTP service or expose queue data on GitHub Pages. For a remotely deployed worker, use a private admin channel and separately design authenticated operations; the remote dashboard is not deployed in phase 1.
+
+## Fly.io staging plan
+
+The Dockerfile contains only code and dependencies and runs as an unprivileged user. Use the example Fly configuration as a starting point for a **private** machine, not a public website. The image defaults to listing the queue; explicitly invoke `run` to render. Set the private volume mounted at `/data` to be writable by UID/GID 10001, provision the authorised model archives through a private transfer, and initialise once. Keep the volume and validate backups. A one-shot machine should stop after its job and not be restarted automatically; make sure no Fly public service is attached. Benchmark RAM and CPU on an actual Fly machine before choosing capacity or enabling wake-on-queue. The container/remote deployment is not tested yet.
+
+Keep the current protected ChatGPT Site and its R2/D1 storage in service. No storage migration or duplicate public library is necessary in this phase. The Site accepts its own reviewed `Singen3000-1` player payload containing score images, timings and per-voice MP3s; standalone WAVs are not yet a ready-to-publish payload. The current score-upload endpoint uses per-job credentials; never copy them to GitHub or disable verification. The live queue has not been imported or altered.
+
+## Remaining migration gates
+
+1. Transcription/phoneme preparation: recover or implement a general PDF/MusicXML-to-reviewed-input adapter. Original previous score-specific transcriptions are deliberately not committed. Require a human review for uncertain OMR, lyrics, rhythm or divisi and valid permission for input and distribution. The worker will not auto-invent missing notes.
+2. Package verified WAVs into the existing player format (score images and exact alignment, encoding, size/duration and checksum checks); preserve the existing Site access gate and duplicate checks. Honour existing publication and review flags. No new public audio storage until rights and security are verified.
+3. Test Fly container build, private volume, cold/warm inference cost, resource requirements, queue backup/recovery. Connect a private admin API/dashboard only after authentication, authorisation and network controls are tested.
+4. Test with an authorised score end to end; compare against the existing player and get explicit publication approval. Do not migrate live queue or switch scheduler until that verification passes. Preserve current two-pieces-per-five-hours policy until the owner changes it.
+5. Decide separately whether to migrate the frontend from Sites. Code-only source snapshot is intentionally not a production replacement. Keep protected score/audio assets private and never store tokens, model weights, queue data or private payloads in Git history.
+
+## Phase 1 verification record (26 December 2026)
+
+- Recovered source checkout: Site commit `b0809e0d95cfcb40ae91101b172d622868f3a551`, fetched with TLS certificate verification enabled.
+- Restored the original pinned Python dependency versions and reused the installed, hash-verified model directory for a separate test queue. No old work was resumed.
+- Fresh run: 58 fingerprints matched; five isolated speaker-specific synthesis probes passed, with distinct outputs and pitch checks (roughly 294/329 Hz upper, 147/165 Hz lower).
+- Actual standalone worker: one synthetic five-part job, five WAVs each 105472 samples (about 2.39 seconds), all report/output checks passed. State `Needs review`. About 42 seconds wall time including all fresh verification probes on the existing Linux executor; this is **not** a full-piece or Fly capacity benchmark.
+- 12 unit tests passed (validation, approval gate, deduplication, persistence, retry, exclusivity and installed code integrity). Read-only dashboard HTML smoke test passed.
+- No production music rendered, published or modified. Fly container deployment and end-to-end Site publication not yet verified.

@@ -1,0 +1,262 @@
+{
+  "voices": [
+    {
+      "voice": "Shisakune Symphonic",
+      "speaker": "symphonic",
+      "version": "4.5.1",
+      "phonemes": [
+        "SP",
+        "en/l",
+        "en/aa",
+        "en/l",
+        "en/aa",
+        "SP"
+      ],
+      "sample_rate": 44100,
+      "samples": 105472,
+      "expected_hz": [
+        293.665,
+        329.628
+      ],
+      "measured_hz": [
+        294.0,
+        329.1
+      ],
+      "peak": 0.9988313913345337,
+      "note_rms": [
+        0.34962624311447144,
+        0.6007589101791382
+      ],
+      "sha256": {
+        "models/Shisakune-Demo_CN&EN&JP_v4.5.1/acoustic_multi_BRE-TEN-VOI.onnx": "91b0f14b1e6e89c12e0e52a9cdc4243d064158af8610d42e1de47d5adf8b1061",
+        "models/Shisakune-Demo_CN&EN&JP_v4.5.1/acoustic_multi_BRE-TEN-VOI.phonemes.json": "eecaf0cf718ce471edab0df830f3f59031bafed856732dca679614912322fc5d",
+        "models/Shisakune-Demo_CN&EN&JP_v4.5.1/symphonic.emb": "0cd144f24842c180d40b2671fa2218a5b0048e2e57a7d83a6ab7fe23b0410b77",
+        "models/Shisakune-Demo_CN&EN&JP_v4.5.1/dsvocoder/nsf_hifigan.onnx": "6bbf70de254fde33748a312c43f7515c0d819cba4c9d5a553c914e365ecd1d2c"
+      },
+      "wav_sha256": "e76a1fbd6c81d8f633fc5c087aba9ee08ede540d099f756b581ed38ca47f0ea5"
+    },
+    {
+      "voice": "Shisakune Smooth",
+      "speaker": "smooth",
+      "version": "4.5.1",
+      "phonemes": [
+        "SP",
+        "en/l",
+        "en/aa",
+        "en/l",
+        "en/aa",
+        "SP"
+      ],
+      "sample_rate": 44100,
+      "samples": 105472,
+      "expected_hz": [
+        293.665,
+        329.628
+      ],
+      "measured_hz": [
+        294.0,
+        329.1
+      ],
+      "peak": 0.9957261681556702,
+      "note_rms": [
+        0.3185204267501831,
+        0.3488102853298187
+      ],
+      "sha256": {
+        "models/Shisakune-Demo_CN&EN&JP_v4.5.1/acoustic_multi_BRE-TEN-VOI.onnx": "91b0f14b1e6e89c12e0e52a9cdc4243d064158af8610d42e1de47d5adf8b1061",
+        "models/Shisakune-Demo_CN&EN&JP_v4.5.1/acoustic_multi_BRE-TEN-VOI.phonemes.json": "eecaf0cf718ce471edab0df830f3f59031bafed856732dca679614912322fc5d",
+        "models/Shisakune-Demo_CN&EN&JP_v4.5.1/smooth.emb": "b13ac19ad8bfb05a256ec197daf0be7967113807d1a8c02397cd10ad8bd4ee8a",
+        "models/Shisakune-Demo_CN&EN&JP_v4.5.1/dsvocoder/nsf_hifigan.onnx": "6bbf70de254fde33748a312c43f7515c0d819cba4c9d5a553c914e365ecd1d2c"
+      },
+      "wav_sha256": "dafbee8a7a97261fd3838db5980f5b253f8ae1e33af0eb77674a23c2ff3d35c6"
+    },
+    {
+      "voice": "TIGER Disco",
+      "speaker": "tiger_disco",
+      "version": "v106",
+      "phonemes": [
+        "SP",
+        "l",
+        "aa",
+        "l",
+        "aa",
+        "SP"
+      ],
+      "sample_rate": 44100,
+      "samples": 105472,
+      "expected_hz": [
+        293.665,
+        329.628
+      ],
+      "measured_hz": [
+        294.0,
+        329.1
+      ],
+      "peak": 0.36813798546791077,
+      "note_rms": [
+        0.12918753921985626,
+        0.10186852514743805
+      ],
+      "sha256": {
+        "models/tiger/dsacoustic/acoustic.onnx": "ede0f7ff80bded941998cb7ba2e617a0a3a79a0ab994fa024729de4e98d07ddb",
+        "models/tiger/dsacoustic/phonemes.txt": "eacc5bb1f99ec11e509587fd753ab2c8684db46fca16f9f29a939e4b2b8e62e8",
+        "models/tiger/dsacoustic/tiger_disco.emb": "8d85269db7c134060023699648f06f6ae6a0dbc5b8afd4363819f5e7fb1834cb",
+        "models/tiger/dsvocoder/tgm_hifigan.onnx": "9da07f8a48658ae8cb2d6f022a50b5374ce488f3cbe876d022f29e4a0c492e0b"
+      },
+      "wav_sha256": "a56ceba7e58a25d9237e4e26520699a9ad093dac84ab4a7dc51d18cd819a00ea"
+    },
+    {
+      "voice": "Kiiro Soft",
+      "speaker": "embeds/KiiroSoft",
+      "version": "1.31",
+      "phonemes": [
+        "SP",
+        "en/l",
+        "en/aa",
+        "en/l",
+        "en/aa",
+        "SP"
+      ],
+      "sample_rate": 44100,
+      "samples": 105472,
+      "expected_hz": [
+        146.832,
+        164.814
+      ],
+      "measured_hz": [
+        147.0,
+        165.17
+      ],
+      "peak": 0.3967338502407074,
+      "note_rms": [
+        0.14224882423877716,
+        0.11716912686824799
+      ],
+      "sha256": {
+        "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/../Files/acoustic.onnx": "3794a206861dd3b685c628011790717caafd1897172115ad8d8a02b2e972bf3d",
+        "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/../Files/phonemes.json": "d4587227e8516c0f606a700cd9a3834e065b0742137e8f9f46bc06cf0c9282b7",
+        "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/embeds/KiiroSoft.emb": "e808586bbeb9830b7158772378103eda095a354bb6b6c0e374bfc3652bb01e28",
+        "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/dsvocoder/../../Files/nsf_hifigan_2025.02.onnx": "c2e0eddacc612f4d567653523db81ebf18d169e6c724283518ac493fa7d80374"
+      },
+      "wav_sha256": "6984656a763d4e60e9bbd2c32358f0ec608809424189e9f80c9fba6e09040833"
+    },
+    {
+      "voice": "Alex Floarea Awaken",
+      "speaker": "embeds/Awaken",
+      "version": "WAVE 7",
+      "phonemes": [
+        "SP",
+        "en/l",
+        "en/aa",
+        "en/l",
+        "en/aa",
+        "SP"
+      ],
+      "sample_rate": 44100,
+      "samples": 105472,
+      "expected_hz": [
+        146.832,
+        164.814
+      ],
+      "measured_hz": [
+        147.0,
+        164.55
+      ],
+      "peak": 0.1825864166021347,
+      "note_rms": [
+        0.06444846838712692,
+        0.06023389473557472
+      ],
+      "sha256": {
+        "models/Alex_Floarea_DS/Acoustic.onnx": "2cc874b781d06228f26f32e6df628c71db64f2cf7086bacfc2b4a2ad1340bfdc",
+        "models/Alex_Floarea_DS/phonemes.json": "8b1a7cdebcfcae9131875eede0230ecb0197ca1a86f6ef9ffb37035a9af0fc2f",
+        "models/Alex_Floarea_DS/embeds/Awaken.emb": "ddcf97157debb2957039ced7b45d9fb3babadf0a61e3f0da9414ed09582ae5e6",
+        "models/Alex_Floarea_DS/dsvocoder/nsf_hifigan.onnx": "f234662f8b043b7706f633d58b2041ce50f0db3a2446452e25a3448341f40da2"
+      },
+      "wav_sha256": "4149c852942cbfddc06071fdd8239eb21c32a38515b4b1cc290a17c79786b3a5"
+    }
+  ],
+  "assignments": {
+    "S": "Shisakune Symphonic",
+    "S1": "Shisakune Symphonic",
+    "S2": "Shisakune Smooth",
+    "A": "Shisakune Smooth",
+    "A1": "Shisakune Symphonic",
+    "A2": "TIGER Disco",
+    "T": "Kiiro Soft",
+    "T1": "Kiiro Soft",
+    "T2": "Alex Floarea Awaken",
+    "B": "Alex Floarea Awaken",
+    "B1": "Kiiro Soft",
+    "B2": "Alex Floarea Awaken"
+  },
+  "runtime_root": "/workspace/singen3000-runtime",
+  "renderer_sha256": "d87ec28ea3096611b109301a7946f1a18368de679bb0d642494e454258510b99",
+  "runtime_sources": {
+    "Shisakune Demo 4.5.1": {
+      "source": "https://github.com/tuskinekinase/shisakunedemo_ds/releases/download/v4.5.1/Shisakune-Demo_CN.EN.JP_v4.5.1.zip",
+      "archive_sha256": "09e963976f733d70cf9cfac83fa937540c56bb353754995a5abd7076d9631987",
+      "integrity": "matches official GitHub release digest"
+    },
+    "Hikuine Kiiro 1.31": {
+      "source": "https://kiiro.uwu.ai/",
+      "public_release": "https://mega.nz/file/NLxSgIIb#KidFHaKSu2aA9hiiZNksnQ5V-D3qS83tZ2XqcjJ5bJA",
+      "archive_sha256": "835c620d6714bab4edef11ed6e6b0d74c72c3580b4f2d8eb6855309af726479f",
+      "integrity": "MEGA authenticated file MAC and ZIP CRC"
+    },
+    "Alex Floarea [ETERNAL] DS Wave 7": {
+      "source": "https://neodiva.xyz/",
+      "official_release": "https://drive.google.com/file/d/1V57Hmbi0ZlRCnqoSX5smT_oGZD0YI8HT/view",
+      "archive_sha256": "4544701ff9a4d8c6e6bcd7a94769664c8c4be4074f8822234b3ec0e91c2a1166",
+      "integrity": "successful ZIP extraction and embedded character.yaml WAVE 7"
+    },
+    "TIGER DS v106": {
+      "source": "https://tigermeat.xyz/#tiger-ds",
+      "integrity": "copied previous verified project bank; character metadata v106 and exact tiger_disco speaker"
+    }
+  },
+  "safety": "Network syscalls denied by seccomp for inference workers, ONNX Runtime telemetry disabled. No score or production player published in runtime test.",
+  "scope": "Synthetic two-note English la-la probes, explicit token durations and f0; not verification of any particular score or permission for distribution.",
+  "configuration_sha256": {
+    "models/tiger/dsconfig.yaml": "2d437daadbd32937ac06727e2493d1404273f7851c90f8fff66bf1e53b7fe1e0",
+    "models/tiger/character.yaml": "00f4b7f076a9fa07f2dd3c6fd437082ac35edddba8dbd969166e3adbca0d2cc1",
+    "models/tiger/character.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "models/Alex_Floarea_DS/dsconfig.yaml": "b3d27fc51b036a15814467f3fbaff4b81118bd3895085de7c75b875c81402c03",
+    "models/Alex_Floarea_DS/character.yaml": "6b848d503bd2c2111dac70d829fd64622140c4bab0f7b83ae1a44895223475f3",
+    "models/Alex_Floarea_DS/languages.json": "7f8917f5ec6045d6b1ca52ef04274bd80815f28c0f8bddc7c8cde1733058d06d",
+    "models/Alex_Floarea_DS/character.txt": "74de338a7193b6b57c411de440472ddf37682cd865a1595e2885fad9555cdb2e",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/acoustic_multi_BRE-TEN-VOI.languages.json": "5ff1c06bf3d309928863da17a8db739735e1bdb52e0681466c842825f6cc246c",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/dsconfig.yaml": "7f74a77157c8db535c715431d8c9770a5f318e3c94dc4f9780a99f445519537d",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/character.yaml": "d021505b4a67be4ca642cf113bfb3224a4f6c821ffaa0aeffa4775c43e0dde20",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/character.txt": "cdaef88667d2c5d6ce685e3a56011162444ff8f08a05b7ed4777e2adb6674229",
+    "models/tiger/dspitch/dsconfig.yaml": "b34db39eb7fa76e67014f263c78e641d18c798e762827638ec637b7833909166",
+    "models/tiger/dsacoustic/dsconfig.yaml": "c063eba36bc4b811da5c882cdc8f2394c6c0bff95c0532ae0b6a053dc67a89e2",
+    "models/tiger/dsvocoder/vocoder.yaml": "3cf8f3e254300c20925be561852f384e8d181b5387c56023ce9be15c13802929",
+    "models/tiger/dsdur/dsconfig.yaml": "015807cc08b1b479eeee1726dc6a38a6f2c0c73a76e09cbc3ea6de7ac2818e98",
+    "models/Alex_Floarea_DS/dsvariance/dsconfig.yaml": "cc274a6d847b693e12ef1bfb7a3a8ed26691956f2fc7bd8f151344ca559a9cd7",
+    "models/Alex_Floarea_DS/dsvariance/languages.json": "7f8917f5ec6045d6b1ca52ef04274bd80815f28c0f8bddc7c8cde1733058d06d",
+    "models/Alex_Floarea_DS/dspitch/Wave5.1_AutoPitch.languages.json": "7f8917f5ec6045d6b1ca52ef04274bd80815f28c0f8bddc7c8cde1733058d06d",
+    "models/Alex_Floarea_DS/dspitch/dsconfig.yaml": "7c45dcd202b699ebf5c8e61737e9c73556ba2fbc173420ab56cbc4ebac9e5429",
+    "models/Alex_Floarea_DS/dsvocoder/vocoder.yaml": "dd0638e2372eecca8d6f51c25ebc67013448758be515d6d9f1add53ae7ea1c6d",
+    "models/Alex_Floarea_DS/dsdur/dsconfig.yaml": "be185f45588cb3e5b7e14fa9962fe10a55a9154f8f8f8c22d323199960a9e7a7",
+    "models/Alex_Floarea_DS/dsdur/languages.json": "7f8917f5ec6045d6b1ca52ef04274bd80815f28c0f8bddc7c8cde1733058d06d",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/dsconfig.yaml": "4d1509702b5c915366c4d6c1a1b6c21a72b331ba06d3a389262157f633f46a23",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/character.yaml": "315a50ea3bbaea5e3c1f3d46af9312c87f656697e2d47eb35b53898610fd4473",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/character.txt": "5b915014f840a961d0090696252b7afc727b537de818237180aa306d2e2211e6",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Files/pitchlanguages.json": "770e6713543dabffb0c122ef09c927bd5d4b89ef8db4299a8935a43e01a3e8c9",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Files/varlanguages.json": "770e6713543dabffb0c122ef09c927bd5d4b89ef8db4299a8935a43e01a3e8c9",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Files/durlanguages.json": "770e6713543dabffb0c122ef09c927bd5d4b89ef8db4299a8935a43e01a3e8c9",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Files/languages.json": "770e6713543dabffb0c122ef09c927bd5d4b89ef8db4299a8935a43e01a3e8c9",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/dsvariance/dsconfig.yaml": "7ee413afc9d71c1f12adad29add7b13f61855656c79822cb967df72845f1993d",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/dspitch/dsconfig.yaml": "ec059c0c71f2793cf56b0e7b40b6b24218ca63aff5da00315e5e0998b1be53d0",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/dsvocoder/vocoder.yaml": "5ef9ebca6c0e4ad4f1855bac333766615241c5e8c8e171fc8801e70d44428f6a",
+    "models/kiiro/低音キイロDIFFSINGER Ver. 1.31/Configs/dsdur/dsconfig.yaml": "31245b00ebebaa619a732d2504371a6f1162b4e9f6a1a98bca71323cefaac212",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/dsvariance/dsconfig.yaml": "6536a5274fffff1e809b73ee54721ec3f7ba070e52447ad857686a5d663adb11",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/dsvariance/variance_multi_BRE-TEN-VOI.languages.json": "5ff1c06bf3d309928863da17a8db739735e1bdb52e0681466c842825f6cc246c",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/dspitch/dsconfig.yaml": "e3530b96dc4760cfbc642d3bcb28ebd3bfb1abc76b562dca0b373252348eb813",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/dspitch/variance_multi_PIT.languages.json": "5ff1c06bf3d309928863da17a8db739735e1bdb52e0681466c842825f6cc246c",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/dsvocoder/vocoder.yaml": "c3e964fdaca64442a363be7c4d91f816bfe6b5230fb95395ee3c947729928d01",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/dsdur/dsconfig.yaml": "d0e2e17a8eb1d3f66b3fa83d25707a386a07514bd21e7482e61d13686444a775",
+    "models/Shisakune-Demo_CN&EN&JP_v4.5.1/dsdur/variance_multi_DUR.languages.json": "5ff1c06bf3d309928863da17a8db739735e1bdb52e0681466c842825f6cc246c"
+  }
+}
