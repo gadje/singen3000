@@ -21,3 +21,15 @@ __pycache__/
 /runtime/queue.lock
 
 .venv/
+
+# Private score drafts and generated player data (use a private directory outside the repo).
+*.musicxml
+*.mxl
+*.omr
+*.png
+/review*.json
+/draft*.json
+/job*.json
+/player*.json
+/layout*.json
+/metadata*.json

@@ -29,6 +29,7 @@ def validate(job):
     require(job.get('score_verified') is True and job.get('render_permission_confirmed') is True, 'Score and private rendering permission must be confirmed by reviewer')
     require(isinstance(job.get('reviewed_by'), str) and 0 < len(job['reviewed_by'].strip()) <= 200, 'Reviewer required')
     require(job.get('sample_rate') == 44100 and job.get('hop_size') == 512, 'Expected 44100 Hz and hop size 512')
+    require(integer(job.get('context_padding_frames',0),0,64), 'Invalid phrase context padding')
     total = job.get('frames_total')
     require(integer(total, 1, MAX_FRAMES), 'Invalid timeline length')
     parts = job.get('parts')

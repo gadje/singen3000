@@ -1,0 +1,89 @@
+# Phase 2 — reviewed score to protected player
+
+No paid API is required for the deterministic parts. The OMR tool, MusicXML parser, model dictionaries, local ONNX renderer and FFmpeg encoder run locally. A human or an optional AI-assisted review is still needed for uncertain score readings, missing lyrics, syllables, pronunciation, divisi, timing and musical quality. No LLM API integrates into the worker. All source and generated musical files, review documents, audio and layout crops belong in private storage outside Git.
+
+## 1. Optional PDF recognition (draft only)
+
+Install a trusted Audiveris executable locally. For production, run Audiveris within a low-privilege, network-isolated environment; the provided wrapper strips inherited account credentials and proxy variables but does not itself enforce the same process-level network confinement as the DiffSinger renderer. Its private output directory must be fresh. It keeps logs, source and raw OMR output, with a SHA-256 receipt and a mandatory review flag.
+
+```sh
+python omr_draft.py /private/score.pdf --audiveris /path/to/Audiveris --out /private/omr-draft
+```
+
+Compare every staff, repeat, bar, rhythm, pitch, lyric and divisi to the original. Correct the MusicXML in a notation editor. You can also start from a user-provided verified MusicXML/MXL directly. Audiveris is not a trusted source of final musical truth and this adapter will not invent missing notation. Never consume a source unless its rendering is authorised.
+
+## 2. Inspect and map the reviewed MusicXML
+
+```sh
+python score_prepare.py inspect /private/reviewed.musicxml
+```
+
+Write a private `mapping.json` with an explicit `bpm` (integer quarter-note tempo), `title` and `composer` if not available in the score, `parts` array with `{ "part_id": "P1", "staff": "1", "voice": "1", "part": "S", "label": "Soprano", "verse": "1" }` for every required line, and `ignore_lanes` mapping any other *pitched* lane ID (`part/staff/voice`) to an explicit reason (e.g. piano accompaniment). Add reviewed `marks`, the existing player’s dynamic markers `[bar_index, level]`, strictly increasing from `1` through the final bar boundary (number of bars + 1). The level is between `.05` and `1.3` and must reflect the reviewed score; use a flat pair only if appropriate. Explicitly set `allow_pickup` and/or `allow_short_final` for incomplete first and final measures if not marked implicit.
+
+This conservative adapter handles common score-partwise MusicXML and MXL, divisions, time signatures, rests, backup/forward, explicit monophonic voices on the same stave, tied notes, pickups and fixed tempo. It refuses overlaps in one voice, mismatched bar grids, unsupported microtones, repeats/jumps/endings, transposition, cue/grace notes, ornaments/fermatas and variable tempo. For such notation, unfold or explicitly resolve the timings in a verified working transcription before import, with the original score kept intact. Chords in one vocal lane must be split explicitly. The existing player uses an integer quarter-note BPM, so compound tempo indications are converted/checkable only if equivalent to the chosen constant quarter BPM. Score recognition is not universally automatic.
+
+## 3. Prepare phonemes and inspect the draft
+
+```sh
+python score_prepare.py draft --source /private/score.pdf \
+  --musicxml /private/reviewed.musicxml --mapping /private/mapping.json \
+  --models "$UEBEN_DATA/runtime/models" --out /private/review-draft.json
+```
+
+Use the exact original source PDF for the source hash (or the actual user-provided MusicXML if there is no PDF). The draft binds both files independently and includes extracted note IDs, pitches, timing and lyrics. Suggestions use exact local voicebank English dictionary lookups, with a cross-voice lookup as a suggestion only when all resulting tokens exist in that model. Multisyllable words, absent lyrics, melismas, split syllables and OOV text must be resolved manually. No guesses are accepted. For other languages provide verified model-specific tokens and language IDs via the named `language` or `token_languages` fields; not every bank supports all languages.
+
+For each note set `pronunciations[NOTE_ID]` to exact `phonemes`, zero-based `nucleus` index of the sustained phone, correct `language` (or `token_languages` array), and `confirmed: true` only after review. Optional `durations_frames` explicitly distributes that note's frames across its phones; otherwise the compiler makes a bounded onset/coda timing allocation with most duration on the nucleus. It adds 18 context frames of silent phonemes on each phrase edge during synthesis, then crops these frames away, preserving the public timeline and score rests. Groups of adjacent notes become phrases; gaps remain rests; long phrases split at note boundaries. Shorter than 24-frame voiced runs require listening review rather than automatic pitch checks. Check naturalness of consonants, melismas, joins and syllable lengths by listening. Set `score_verified`, `render_permission_confirmed`, and `reviewed_by` only after resolving the original/source correspondence and permission for private rendering.
+
+```sh
+python score_prepare.py build --source /private/score.pdf \
+  --musicxml /private/reviewed.musicxml --review /private/reviewed-draft.json \
+  --models "$UEBEN_DATA/runtime/models" --job-out /private/render-job.json \
+  --metadata-out /private/player-metadata.json
+python worker.py enqueue /private/render-job.json
+python worker.py run --limit 1
+python worker.py list
+```
+
+The build checks both source hashes, reproduces parsed timings, requires every note to be confirmed, checks the exact pinned model config/token inventory and binds the player metadata SHA to the render job. The renderer does numerical pitch/periodicity plus energy checks in two internal windows of each sustained note. It fails on detected dropouts or mistuning rather than marking them ready. These are engineering checks, not proof of interpretation or phrasing. **Listen to each part and check against the complete reviewed score before approval.** All outputs stop at `Needs review`. If the job fails, inspect the private log and correct input or renderer; do not just bypass the check.
+
+## 4. Prepare the player package
+
+Once checked, explicitly `python worker.py approve JOB_ID`. Create a private `layout.json` alongside reviewed score-system PNG crops (from the same authorised source, exactly as they should appear to the choir). Format:
+
+```json
+{
+  "format": "ueben-layout-1",
+  "source_sha256": "<exact source SHA-256>",
+  "layout_verified": true,
+  "distribution_permission_confirmed": true,
+  "reviewed_by": "<reviewer>",
+  "systems": [
+    {"file": "system-01.png", "sha256": "<reviewed PNG SHA-256>", "bar_positions": [0.08, 0.48, 0.92]}
+  ]
+}
+```
+
+The positions are normalised left/right bar locations in the image as expected by the existing player; each system with N bars has N+1 boundaries. Match all bars, source and visual alignment. This does not claim that a system's pixels have been semantically verified by code. Confirm the scores, audio and voicebank licences permit the intended restricted distribution; this is separate from permission to render privately.
+
+```sh
+python package_player.py --data "$UEBEN_DATA" --job-id JOB_ID \
+  --metadata /private/player-metadata.json --layout /private/layout.json \
+  --out /private/player.json
+python publish_player.py --payload /private/player.json --receipt /private/player.json.receipt.json
+```
+
+The second command is a local validation/dry run and makes no network request. FFmpeg encodes each WAV and decodes each MP3 again to check the exact gapless sample count. PNG hashes, original metadata hash, job approval, rendered WAV hashes and bar layout counts must all match. The exact existing Site JavaScript `checkPiece` validator is invoked locally. Payloads exceeding 22 MiB are rejected; adjust reviewed image compression or audio bitrate intentionally. The payload and receipt are private. `package_player.py` requires FFmpeg and Node; they are included in the proposed container, whose build is still unverified.
+
+## 5. Protected publication integration — not deployed
+
+For independently sourced, non-queued pieces the existing Site `/pieces` endpoint accepts an admin upload ticket. For existing Site upload queue entries, it intentionally refused queued hashes, so we added a **proposed** `/queue-publish` route in `site-integration/worker/`. It requires both the existing upload scope and original matching per-job capability, verifies source hash, score object, existing schema and size, honours review notes and refuses duplicates. A `Publishing` claim binds the precise payload hash before a non-overwriting R2 write. If interrupted after object write, only the identical payload and matching capabilities may complete D1 status; a different payload is rejected. D1 and R2 cannot be atomically committed together; the uploaded *already approved* object may be visible behind the existing listen gate before the status updates. Inspect both on an uncertain response. Never unconditionally retry/rewrite an object. Old queue mutation now uses conditional status matching, and direct upload blocks the `Publishing` and `Needs review` statuses. Existing auth logic is retained.
+
+The original Site source snapshot is unchanged. Before deploying the proposed files, re-open current Site source, review the exact diff, re-run the original Site tests, test isolated D1/R2 and the existing password/access gate, verify unchanged publication entries and explicitly approve cutover. No live Site, database, queue or schedule change was made. Client publication requires an explicit `--publish`, `--site` HTTPS origin and operator confirmation; queued publication adds `--queued` and will **not work until the route is safely deployed**. Enter existing short-lived tickets and job capabilities through hidden terminal prompts, never as command arguments, code, GitHub data or chat messages. The client never disables certificate verification or follows redirects. For automated deployment later use narrowly scoped secrets and separate operator/worker permissions; do not log music payloads or credentials.
+
+## Verification record (26 December 2026)
+
+- Actual Audiveris ran locally on an original synthetic PDF and exported one valid MXL draft, exit code zero; it was not treated as an accurate transcription or automatically used for rendering.
+- Independently generated original two-note MusicXML fixture exercised all five configured speakers. Model-specific dictionary suggestions were reviewed for this simple fixture. The first run exposed a Kiiro tone dropout. Added inference-only silence context and per-sustained-note energy and pitch checks, then reran with exact locked models: 58 fingerprints and five model probes passed; ten sustained notes (two per voice) passed the new checks; all five WAVs have 88,064 samples at 44.1 kHz (1.997 s, matching the two-second timeline to within one frame).
+- Technically approved the **synthetic test only**. Encoded five MP3 stems, confirmed exact decoded sample counts, attached a synthetic PNG layout and produced a 171,943-byte `Singen3000-1` payload. Exact existing player validator and local dry-run passed.
+- 29 Python regression tests and 7 Node mock-storage publication tests passed (including the actual synthetic package). Protected route tests included permission checks, source mismatch, duplicate/review flags and interruption recovery. No real network publication was attempted.
+- No copyrighted score or live library content was generated or uploaded. No production queue or state was modified. Fly container build, real OMR-to-reviewed score end-to-end testing, actual protected Site route deployment, and browser playback remain pending. The private synthetic test artifacts are not committed.

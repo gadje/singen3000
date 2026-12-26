@@ -110,13 +110,19 @@ def check_output(output, job, ident):
     report = json.loads((output / 'report.json').read_text())
     samples = job['frames_total'] * job['hop_size']
     expected = [p['part'] for p in job['parts']]
-    assignments = json.loads((ROOT / 'runtime' / 'runtime-manifest.json').read_text())['assignments']
+    manifest = json.loads((ROOT / 'runtime' / 'runtime-manifest.json').read_text())
+    assignments = manifest['assignments']
+    versions = {v['voice']: v['version'] for v in manifest['voices']}
     if report['job_id'] != ident or report['sample_rate'] != job['sample_rate'] or report['samples_per_part'] != samples or [p['part'] for p in report['parts']] != expected:
         raise ValueError('Output report does not match job')
     for p in report['parts']:
         part = p['part']
-        if p['file'] != f'{part}.wav' or p['voice'] != assignments[part] or p['samples'] != samples:
+        if p['file'] != f'{part}.wav' or p['voice'] != assignments[part] or p.get('version') != versions[assignments[part]] or p['samples'] != samples:
             raise ValueError('Wrong voice or output filename')
+        if job.get('review_sha256'):
+            runs = [r for source in job['parts'] if source['part'] == part for phrase in source['phrases'] for r in phrase['f0_runs'] if r[1] > 0]
+            if p.get('checked_sustained_runs') != sum(r[0] >= 24 for r in runs) or p.get('short_runs_requiring_review') != sum(r[0] < 24 for r in runs):
+                raise ValueError('Sustained-note QA report incomplete')
         path = output / p['file']
         with path.open('rb') as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() != p['sha256']:

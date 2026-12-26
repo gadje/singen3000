@@ -1,6 +1,6 @@
 # Reviewed render input v1
 
-A private JSON document prepared **only from an authorised user-provided or otherwise eligible score**, with the complete transcription and pronunciation checked. No automatic PDF/OMR conversion is part of phase 1. The input review flags are an operator attestation, not evidence that the worker itself verified the original score or any distribution rights.
+A private JSON document prepared **only from an authorised user-provided or otherwise eligible score**, with the complete transcription and pronunciation checked. Phase 2 provides an optional local Audiveris draft step and a conservative reviewed MusicXML adapter; see [SCORE_WORKFLOW.md](SCORE_WORKFLOW.md). The input review flags are an operator attestation, not evidence that the worker itself verified the original score or any distribution rights.
 
 | Field | Meaning |
 | --- | --- |
@@ -10,6 +10,7 @@ A private JSON document prepared **only from an authorised user-provided or othe
 | `score_verified`, `render_permission_confirmed` | Must both be `true` |
 | `reviewed_by` | Operator/reviewer identifier |
 | `sample_rate`, `hop_size` | 44100 and 512 |
+| `context_padding_frames` | Optional silent inference-only padding, cropped out of the timeline (0–64 frames; adapter uses 18) |
 | `frames_total` | Common piece timeline, in frames, inclusive of rests and tail; 1–103360 |
 | `parts` | 1–12 distinct part objects (`S`, `S1`, `S2`, `A`, `A1`, `A2`, `T`, `T1`, `T2`, `B`, `B1`, `B2`) |
 
