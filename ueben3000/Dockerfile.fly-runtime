@@ -3,11 +3,12 @@ ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-venv curl ca-certificates libseccomp2 ffmpeg nodejs \
         fontconfig fonts-dejavu-core fonts-liberation tesseract-ocr-eng \
+        libasound2t64 libbsd0 libc6 libmd0 libx11-6 libxau6 libxcb1 libxdmcp6 libxext6 libxi6 libxrender1 libxtst6 xdg-utils zlib1g \
     && curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
         'https://github.com/Audiveris/audiveris/releases/download/5.11.0/Audiveris-5.11.0-ubuntu24.04-x86_64.deb' \
         --output /tmp/audiveris.deb \
     && echo 'f20113aaa33b3149ec8d6a09b2a7963360e65fafd92d69389987a85bbc3ec7a3  /tmp/audiveris.deb' | sha256sum -c - \
-    && apt-get install -y --no-install-recommends /tmp/audiveris.deb \
+    && dpkg-deb -x /tmp/audiveris.deb / \
     && rm -rf /tmp/audiveris.deb /var/lib/apt/lists/* \
     && groupadd -g 10001 renderer && useradd --no-log-init -u 10001 -g renderer -m renderer \
     && mkdir -p /app /data && chown renderer:renderer /data \
