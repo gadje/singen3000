@@ -150,6 +150,22 @@ def agree(passes,model):
         return pair[0]["normalized"]
     return None
 
+def full_tie_consensus(records):
+    """No complete structural consensus if a chunk is missing or ties disagree."""
+    boundary={}
+    for rec in records:
+        v=rec["agreed"]
+        if v is None:
+            return False
+        for first,last in zip(v["bars"][0]["lanes"],v["bars"][-1]["lanes"]):
+            if first["lane"]!=last["lane"]:
+                return False
+            lane=first["lane"]
+            if set(first["events"][0]["te"])!=boundary.get(lane,set()):
+                return False
+            boundary[lane]=set(last["events"][-1]["ts"])
+    return not any(boundary.values())
+
 def run(source,scope,out,provider):
     os.umask(0o077)
     out.mkdir(mode=0o700,parents=False,exist_ok=False)
@@ -182,7 +198,7 @@ def run(source,scope,out,provider):
     coverage=sum(len(r["spec"]["bars"]) for r in data.values() if r["passes"])
     accepted=sum(len(r["spec"]["bars"]) for r in data.values() if r["agreed"] is not None)
     print("BENCH_SUMMARY "+json.dumps({"bars":scope["bar_count"],"first_pass_bars":coverage,
-        "agreed_bars":accepted,"calls":provider.calls,"estimated_or_reserved_usd":str(provider.reserved),
+        "agreed_bars":accepted,"complete_tie_consensus":full_tie_consensus(data.values()),"calls":provider.calls,"estimated_or_reserved_usd":str(provider.reserved),
         "requests":provider.usage,"stop":stop},sort_keys=True),flush=True)
 
 def midi(p,offset):

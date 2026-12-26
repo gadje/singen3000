@@ -39,9 +39,9 @@ Lyrics, phrase marks, tempo interpretation, divisi assignment and audio still
 require an independent source review. No score or musical data is printed in
 the public artifact logs.
 
-Offline verification: 28 existing GPT tests passed, with four new tests for
+Offline verification: 28 existing GPT tests passed, with six new tests for
 chord-aware parsing, invalid/uncertain/broken notation rejection, independent
-agreement and partial-tie comparison. Two encryption tests check roundtrip and
+agreement, cross-system tie consensus, full first-pass ordering and partial-tie comparison. Two encryption tests check roundtrip and
 tamper detection. Actual local preparation of the authorised PDF confirmed all
 12 crops cover all 65 numbered measures. No paid real-score trial or production
 changes are made by this documentation checkpoint.

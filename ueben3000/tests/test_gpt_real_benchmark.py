@@ -1,8 +1,11 @@
 import copy
 from fractions import Fraction
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from gpt_notation import SOL, ASTRA, InvalidDraft
-from gpt_real_benchmark import norm, agree, midi, compare
+from gpt_real_benchmark import norm, agree, midi, compare, run, full_tie_consensus
 
 def note(pitches,n=1,d=1,ts=(),te=(),lyric="la"):
     return {"p":pitches,"n":n,"d":d,"l":lyric,"sy":"single" if lyric else None,
@@ -42,6 +45,33 @@ class TestRealBenchmark(unittest.TestCase):
         self.assertIsNone(agree([p,{**p,"model":ASTRA}],SOL))
         wrong=copy.deepcopy(v);wrong["bars"][0]["lanes"][0]["events"][0]["p"]=["E4","G#4"]
         self.assertIsNone(agree([p,{**p,"normalized":wrong}],SOL))
+    def test_full_tie_consensus_checks_chunk_boundaries(self):
+        v=norm(spec(),fixture())
+        self.assertTrue(full_tie_consensus([{"agreed":v}]))
+        self.assertFalse(full_tie_consensus([{"agreed":None}]))
+        broken=copy.deepcopy(v)
+        broken["bars"][0]["lanes"][0]["events"][-1]["ts"]=["F4"]
+        self.assertFalse(full_tie_consensus([{"agreed":broken}]))
+    def test_full_first_pass_before_verification(self):
+        class Mock:
+            calls=0
+            reserved=0
+            usage=[]
+            seen=[]
+            def __call__(self,model,prompt,scope,crop,schema):
+                self.calls+=1
+                self.seen.append((scope["page"],model))
+                raw=fixture();raw["bars"][0]["bar"]=scope["bars"][0]["bar"]
+                return raw
+        with TemporaryDirectory() as d:
+            base=Path(d);crop=base/"crop.png";crop.write_bytes(b"mock")
+            s1=spec();s2=copy.deepcopy(s1);s2["page"]=2;s2["bars"][0]["bar"]=2
+            scope={"source_sha256":"a"*64,"bar_count":2}
+            provider=Mock()
+            with patch("gpt_real_benchmark.scope_entries",return_value=[(1,s1,crop),(2,s2,crop)]):
+                run(base/"unused.pdf",scope,base/"run",provider)
+            self.assertEqual(provider.seen,[(1,SOL),(2,SOL),(1,SOL),(2,SOL)])
+            self.assertTrue((base/"run"/"result.json").is_file())
     def test_comparison_merges_only_tied_pitch(self):
         v=fixture()
         res={"scope":{"quarters_per_bar":[2,1],"lanes":{"S":0,"T":-1}},
