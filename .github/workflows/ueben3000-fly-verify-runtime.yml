@@ -1,0 +1,181 @@
+name: Üben3000 verify headless OMR and private runtime
+on:
+  push:
+    branches:
+      - ueben3000-renderer-migration
+    paths:
+      - '.github/workflows/ueben3000-fly-verify-runtime.yml'
+permissions: {}
+concurrency:
+  group: ueben3000-fly-provision
+  cancel-in-progress: false
+jobs:
+  install:
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
+        with:
+          version: '0.5.42'
+      - name: Authenticate private Fly registry
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl auth docker
+      - name: Add GTK runtime library to verified code-only image
+        shell: bash
+        run: |
+          set -euo pipefail
+          ctx="$(mktemp -d)"
+          cat > "$ctx/Dockerfile" <<'DOCKER'
+          FROM registry.fly.io/ueben3000-renderer@sha256:6567f756d8d629c4a6d6f5ff8ab0178171e32b9b979e988af73d9e7dbbcbe289
+          RUN apt-get update && apt-get install -y --no-install-recommends libgtk-3-0t64 && rm -rf /var/lib/apt/lists/*
+          DOCKER
+          docker pull 'registry.fly.io/ueben3000-renderer@sha256:6567f756d8d629c4a6d6f5ff8ab0178171e32b9b979e988af73d9e7dbbcbe289'
+          docker build --tag "registry.fly.io/ueben3000-renderer:runtime-${GITHUB_SHA}" "$ctx"
+          rm -rf "$ctx"
+      - name: Require successful synthetic PDF OMR with networking disabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -i --network none --user 10001:10001 --entrypoint python "registry.fly.io/ueben3000-renderer:runtime-${GITHUB_SHA}" - <<'PY'
+          import ast, base64, json, os, pathlib, subprocess, sys, tempfile
+          tree=ast.parse(pathlib.Path('/app/fly_runtime_boot.py').read_text())
+          fixtures=[n.args[0].value for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='b64decode' and isinstance(n.args[0],ast.Constant) and isinstance(n.args[0].value,str) and n.args[0].value.startswith('JVBER')]
+          assert len(fixtures)==1
+          with tempfile.TemporaryDirectory() as d:
+              p=pathlib.Path(d); (p/'synthetic.pdf').write_bytes(base64.b64decode(fixtures[0]))
+              ret=subprocess.run([sys.executable,'/app/omr_draft.py',str(p/'synthetic.pdf'),'--out',str(p/'omr'),'--audiveris','/opt/audiveris/bin/Audiveris'],timeout=180)
+              for f in ('omr-draft.json','audiveris.log'):
+                  q=p/'omr'/f
+                  if q.exists():
+                      print(f+':',q.read_text(errors='replace')[-16000:],flush=True)
+              sys.exit(ret.returncode)
+          PY
+      - name: Push code-only image and capture digest
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="registry.fly.io/ueben3000-renderer:runtime-${GITHUB_SHA}"
+          docker push "$image"
+          digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
+          [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[0-9a-f]{64}$ ]]
+          echo "ref=$digest" >> "$GITHUB_OUTPUT"
+      - name: Install and verify runtime on existing private machine
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          STAGING_IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          python3 - <<'PY'
+          """One-time, bounded Fly staging provisioning. No production queue or public service."""
+          import json
+          import os
+          import re
+          import sys
+          import subprocess
+          import time
+          import urllib.error
+          import urllib.request
+          
+          APP = "ueben3000-renderer"
+          NAME = "renderer-staging-probe"
+          REGION = "fra"
+          GUEST = {"cpu_kind": "performance", "cpus": 4, "memory_mb": 8192}
+          BASE = f"https://api.machines.dev/v1/apps/{APP}"
+          TOKEN = os.environ.get("FLY_API_TOKEN", "")
+          if not TOKEN.startswith("FlyV1 "):
+              raise SystemExit("Missing app deploy token")
+          
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          
+          opener = urllib.request.build_opener(NoRedirect())
+          
+          def api(method, path="", payload=None):
+              data = json.dumps(payload).encode() if payload is not None else (b"" if method == "POST" else None)
+              request = urllib.request.Request(BASE + path, data=data, method=method,
+                  headers={"Authorization": TOKEN, "Content-Type": "application/json", "Accept": "application/json"})
+              try:
+                  with opener.open(request, timeout=40) as response:
+                      raw = response.read()
+                      return json.loads(raw) if raw else None
+              except urllib.error.HTTPError as error:
+                  # Never disclose response bodies or credential material to public CI logs.
+                  raise RuntimeError(f"Fly API {method} {path}: HTTP {error.code}") from None
+              except urllib.error.URLError:
+                  raise RuntimeError(f"Fly API network error for {method} {path}") from None
+          
+          def require(test, msg):
+              if not test:
+                  raise RuntimeError(msg)
+          
+          def get_machine(mid):
+              return api("GET", "/machines/" + mid)
+          
+          
+          mid="80e6299b172778"; vid="vol_v3907wmeo823lmxv"
+          image=os.environ.get("STAGING_IMAGE","")
+          require(re.fullmatch(r"registry\.fly\.io/ueben3000-renderer@sha256:[0-9a-f]{64}",image),"Expected own private registry digest")
+          require(api("GET").get("name")==APP,"Wrong app")
+          ms=[m for m in api("GET","/machines") if m.get("state")!="destroyed"]
+          vs=[v for v in api("GET","/volumes") if v.get("state") not in ("destroyed","destroying","pending_destroy","scheduling_destroy")]
+          require(len(ms)==len(vs)==1 and ms[0]["id"]==mid and vs[0]["id"]==vid,"Unexpected app resources")
+          v=api("GET","/volumes/"+vid)
+          require(v.get("encrypted") is True and v.get("size_gb")==10 and v.get("attached_machine_id")==mid,"Unexpected volume")
+          def verify(m):
+              cfg=m.get("config") or {}
+              require(m.get("region")==REGION and not cfg.get("services") and not cfg.get("schedule")
+                  and (cfg.get("restart") or {}).get("policy")=="no" and not cfg.get("auto_destroy")
+                  and len(cfg.get("mounts") or [])==1 and any(x.get("volume")==vid and x.get("path")=="/data" for x in cfg.get("mounts",[])),
+                  "Machine config does not match isolated worker")
+          m=get_machine(mid)
+          verify(m)
+          require(m.get("state")=="stopped","Expected stopped staging Machine")
+          print("Existing 10 GiB volume and stopped Machine verified",flush=True)
+          subprocess.run(["flyctl","machine","update",mid,"--app",APP,"--image",image,"--skip-start","--yes"],check=True,timeout=150)
+          m=get_machine(mid)
+          verify(m)
+          require(m.get("state")=="stopped","Image update did not leave machine stopped")
+          require((m.get("image_ref") or {}).get("digest")==image.split("@")[1],"Machine image mismatch")
+          old={e.get("id") for e in m.get("events") or []}
+          try:
+              subprocess.run(["flyctl","machine","start",mid,"--app",APP],check=True,timeout=100)
+              deadline=time.monotonic()+1260
+              while time.monotonic()<deadline:
+                  m=get_machine(mid)
+                  exits=[e for e in m.get("events") or [] if e.get("id") not in old and isinstance((e.get("request") or {}).get("exit_event"),dict)]
+                  if m.get("state")=="stopped" and exits:
+                      e=max(exits,key=lambda e:e.get("timestamp",0))["request"]["exit_event"]
+                      print("Guest exit summary:",{k:e.get(k) for k in ("exit_code","guest_exit_code","guest_signal","oom_killed","requested_stop")},flush=True)
+                      break
+                  time.sleep(8)
+              else:
+                  raise RuntimeError("Runtime setup exceeded bounded wait")
+              log=subprocess.run(["flyctl","logs","-a",APP,"--instance",mid,"--no-tail"],capture_output=True,text=True,timeout=45)
+              require(log.returncode==0,"Cannot read private machine diagnostic logs")
+              useful=("MEGA endpoint scheme:","Downloading official","Verified size and SHA-256","Already verified","fingerprints matched","locked speaker probes passed",
+                      "Actual five-stem synthetic render","Audiveris 5.11.0:","RUNTIME_READY:","Main child exited","RuntimeError","ValueError","Traceback","CalledProcessError","PermissionError","URLError","HTTPError","KeyError","NameError","TimeoutExpired")
+              for line in log.stdout.splitlines():
+                  if any(s in line for s in useful):
+                      # Boot contains no keys/user files; do not dump arbitrary logs.
+                      print(line[:700],flush=True)
+              require(e.get("exit_code")==0 and e.get("guest_exit_code")==0 and e.get("guest_signal") in (-1,0,None)
+                      and not e.get("oom_killed") and not e.get("requested_stop"),"Runtime setup failed")
+              require("RUNTIME_READY:" in log.stdout,"Missing runtime success marker")
+              print("SUCCESS: installed exact runtime, rendered original synthetic five-stem exercise, exported Audiveris draft.",flush=True)
+          finally:
+              final=get_machine(mid)
+              print("Final Machine state:",final.get("state"),flush=True)
+              if final.get("state") in ("starting","started","replacing","restarting"):
+                  subprocess.run(["flyctl","machine","stop",mid,"-a",APP],check=True,timeout=90)
+          PY
+      - name: Remove runner registry credentials
+        if: always()
+        run: docker logout registry.fly.io
