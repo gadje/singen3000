@@ -1,5 +1,6 @@
 from copy import deepcopy
 from decimal import Decimal
+import re
 import json
 import unittest
 
@@ -79,6 +80,16 @@ class TestRouting(unittest.TestCase):
             wrong["bars"][0]["lanes"]=lanes
             with self.assertRaises(InvalidDraft):
                 validate_draft(SPEC,wrong)
+
+    def test_scientific_pitch_schema_and_validator(self):
+        pattern=DRAFT_SCHEMA["properties"]["bars"]["items"]["properties"]["lanes"]["items"]["properties"]["events"]["items"]["properties"]["pitch"]["anyOf"][0]["pattern"]
+        for p in ("C4","F#5","Bb3","G##4","Abb3"):
+            self.assertIsNotNone(re.fullmatch(pattern,p))
+            self.assertEqual(validate_draft(SPEC,draft(p))["bars"][0]["lanes"][0]["events"][0]["pitch"],p)
+        for p in ("F♯5","C","c4","MIDI60","H4","C9"):
+            self.assertIsNone(re.fullmatch(pattern,p))
+            with self.assertRaises(InvalidDraft):
+                validate_draft(SPEC,draft(p))
 
     def test_cross_bar_tie_check(self):
         spec=deepcopy(SPEC); spec["bars"].append({"bar":2,"quarters_numerator":4,"quarters_denominator":1})
