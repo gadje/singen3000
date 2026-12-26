@@ -1,0 +1,86 @@
+name: Üben3000 Fly staging preflight
+
+# Only this specific branch and workflow change can start the preflight.
+# Never run with credentials from forks, pull_request_target or arbitrary PR code.
+on:
+  push:
+    branches:
+      - ueben3000-renderer-migration
+    paths:
+      - '.github/workflows/ueben3000-fly-preflight.yml'
+
+permissions: {}
+concurrency:
+  group: ueben3000-fly-preflight
+  cancel-in-progress: false
+
+jobs:
+  verify-fly:
+    name: Verify Fly app (read only)
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      # No checkout, no external Actions, no Docker or Fly CLI, and no secret in arguments.
+      - name: Confirm app identity and resource counts
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          token = os.environ.get("FLY_API_TOKEN", "")
+          if not token.startswith("FlyV1 "):
+              raise SystemExit("Missing or unexpected FLY_API_TOKEN format")
+          app = "ueben3000-renderer"
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          request = urllib.request.Request(
+              f"https://api.machines.dev/v1/apps/{app}",
+              headers={"Authorization": token, "Accept": "application/json"},
+              method="GET",
+          )
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
+                  result = json.load(response)
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f"Fly API HTTP {error.code}; verify token and app name") from None
+          except urllib.error.URLError:
+              raise SystemExit("Fly API connection failed") from None
+          if result.get("name") != app:
+              raise SystemExit("Fly API did not return the expected app")
+          print(f"Authenticated to {app}")
+          for key in ("machine_count", "volume_count"):
+              value = result.get(key)
+              if type(value) is not int or value < 0:
+                  raise SystemExit(f"Unexpected Fly API field: {key}")
+              print(f"{key}: {value}")
+          if result["machine_count"] or result["volume_count"]:
+              raise SystemExit("App is not empty; inspect resources before deployment")
+          print("Preflight passed; no Fly resources created or changed.")
+          PY
+
+  build-container:
+    name: Build and smoke-test renderer container
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Build code-only image locally on runner (no push)
+        run: docker build --tag ueben-renderer:preflight ./ueben3000
+      - name: Test unprivileged empty queue and dependency loads
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev --tmpfs /data:rw,nosuid,nodev,mode=0700,uid=10001,gid=10001)
+          docker run "${args[@]}" ueben-renderer:preflight list
+          docker run "${args[@]}" --entrypoint python ueben-renderer:preflight -c 'import os, numpy, scipy, onnxruntime, yaml, ctypes, subprocess; assert os.getuid() == 10001; ctypes.CDLL("libseccomp.so.2"); subprocess.run(["ffmpeg", "-version"], check=True, stdout=subprocess.DEVNULL); subprocess.run(["node", "--version"], check=True); print("Dependencies and non-root identity verified")'
+          docker image inspect ueben-renderer:preflight --format 'Image size: {{.Size}} bytes'
