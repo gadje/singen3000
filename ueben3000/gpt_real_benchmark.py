@@ -250,7 +250,7 @@ def candidate_notes(result,selected):
                     pos=len(notes);notes.append((lane,t,q,p))
                 if ts:active[k]=pos
                 else:active.pop(k,None)
-    return notes,{"observed_bars":len(observed),"malformed_bars":blocks}
+    return notes,{"observed_bars":len(observed),"malformed_bars":blocks,"observed_bar_numbers":sorted(observed)}
 
 def compare(result,reference):
     require(reference["format"]=="ueben-player-reference-1" and reference["units_per_quarter"]>0,
@@ -264,14 +264,31 @@ def compare(result,reference):
         matched=sum((left&right).values())
         return {"matched":matched,"reference":sum(left.values()),"candidate":sum(right.values()),
             "recall":round(matched/sum(left.values()),6) if left else None,
-            "precision":round(matched/sum(right.values()),6) if right else None}
+            "precision":round(matched/sum(right.values()),6) if right else None,
+            "f1":round(2*matched/(sum(left.values())+sum(right.values())),6) if left or right else None}
+    meter=Fraction(*result["scope"]["quarters_per_bar"])
+    def bar_at(e): return int(e[1]//meter)+1
+    def only_bars(events,bars): return [e for e in events if bar_at(e) in bars]
+    def exact(a,b): return count(a,b,(0,1,2,3))
     report={}
     for selected in ("first","agreed"):
         cand,coverage=candidate_notes(result,selected)
         report[selected]={**coverage,
             "pitch_onset_duration":count(expected,cand,(0,1,2,3)),
             "pitch_onset":count(expected,cand,(0,1,3)),
-            "onset_duration":count(expected,cand,(0,1,2))}
+            "onset_duration":count(expected,cand,(0,1,2)),
+            # Coverage-adjusted statistics are additional diagnostics, never a
+            # replacement for the full-score metric. Tied events belong to the
+            # bar where their onset occurs.
+            "covered_bar_exact":exact(only_bars(expected,set(coverage["observed_bar_numbers"])),
+                                      only_bars(cand,set(coverage["observed_bar_numbers"]))),
+            "by_voice":{lane:exact([e for e in expected if e[0]==lane],[e for e in cand if e[0]==lane])
+                for lane in reference["voice_order"]},
+            "by_system":[{"page":ch["spec"]["page"],"bar_start":ch["spec"]["bars"][0]["bar"],
+                "bar_end":ch["spec"]["bars"][-1]["bar"],
+                "exact":exact(only_bars(expected,{b["bar"] for b in ch["spec"]["bars"]}),
+                              only_bars(cand,{b["bar"] for b in ch["spec"]["bars"]}))}
+                for ch in result["chunks"]]}
     return report
 
 def cli():

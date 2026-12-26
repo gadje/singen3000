@@ -45,3 +45,27 @@ agreement, cross-system tie consensus, full first-pass ordering and partial-tie 
 tamper detection. Actual local preparation of the authorised PDF confirmed all
 12 crops cover all 65 numbered measures. No paid real-score trial or production
 changes are made by this documentation checkpoint.
+
+## Guarded draft handoff (offline)
+
+`gpt_chord_handoff.py SOURCE RESULT PLAN OUT` supports simple synchronous
+one- or two-voice divisi per printed stave. `PLAN` is a private JSON object
+with format `ueben-chord-playback-plan-1`, source and scope SHA-256, title,
+composer, explicitly reviewed fixed BPM and meter (`[beats, beat_type]`),
+reviewed bar dynamics marks, and `staves` keyed by printed stave name. Each
+stave has `parts` in descending pitch-rank order (each with `part` and `label`)
+and an explicit `unison` policy (`single` for one voice, `both` for two).
+`linear_playback_reviewed` and `divisi_assignment_reviewed` must both be true.
+The plan is bound to the exact source SHA and scope content hash. It cannot
+establish that a chosen tempo, divisi or dynamics interpretation is correct.
+The handoff rerasterizes the source, checks every crop/spec, recomputes paired
+valid readings, rejects incomplete consensus and cross-system or cross-voice
+tie conflicts, and validates the resulting linear MusicXML. The output receipt
+expressly denies score verification and render permission. It does not
+synthesize, enqueue, or publish. Source markings that cannot be represented by
+this fixed-tempo, synchronous model must be resolved separately before the
+plan is reviewed; no silent approximation is permitted.
+
+The comparison now includes per-voice and per-system exact event metrics,
+F1, observed bar numbers, and coverage-only exact metrics alongside the
+full-score metrics. Successful coverage alone is never accuracy or approval.

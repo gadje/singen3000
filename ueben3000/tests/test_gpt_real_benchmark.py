@@ -81,8 +81,13 @@ class TestRealBenchmark(unittest.TestCase):
         m=compare(res,reference)
         self.assertEqual(m["first"]["pitch_onset_duration"]["recall"],1.0)
         self.assertEqual(m["agreed"]["pitch_onset_duration"]["precision"],1.0)
+        self.assertEqual(m["first"]["covered_bar_exact"]["f1"],1.0)
+        self.assertEqual(m["first"]["by_voice"]["T"]["matched"],1)
+        self.assertEqual(m["first"]["by_system"][0]["exact"]["matched"],4)
         res["chunks"][0]["agreed"]=None
-        self.assertEqual(compare(res,reference)["agreed"]["pitch_onset_duration"]["recall"],0.0)
+        m=compare(res,reference)
+        self.assertEqual(m["agreed"]["pitch_onset_duration"]["recall"],0.0)
+        self.assertIsNone(m["agreed"]["covered_bar_exact"]["recall"])
 
 if __name__=="__main__":
     unittest.main()
