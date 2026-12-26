@@ -87,3 +87,16 @@ The original Site source snapshot is unchanged. Before deploying the proposed fi
 - Technically approved the **synthetic test only**. Encoded five MP3 stems, confirmed exact decoded sample counts, attached a synthetic PNG layout and produced a 171,943-byte `Singen3000-1` payload. Exact existing player validator and local dry-run passed.
 - 29 Python regression tests and 7 Node mock-storage publication tests passed (including the actual synthetic package). Protected route tests included permission checks, source mismatch, duplicate/review flags and interruption recovery. No real network publication was attempted.
 - No copyrighted score or live library content was generated or uploaded. No production queue or state was modified. Fly container build, real OMR-to-reviewed score end-to-end testing, actual protected Site route deployment, and browser playback remain pending. The private synthetic test artifacts are not committed.
+
+## GPT-first transcription decision (26 December 2026)
+
+A local benchmark using two representative real choir scores and Audiveris 5.11.0 with legacy-capable English OCR confirmed that OMR is optional, not the unattended default. The clean four-page engraving yielded four parts × 65 measures and correct pitch/duration on a manually checked 70-note opening sample, but 17 of 260 part-measures had invalid rhythmic durations. A historic scan failed to export even after nonmusic pages and title material were removed. The benchmark did not establish full-score pitch or lyric accuracy. Musical contents and private logs remain outside Git.
+
+**Planned automated route (not implemented or deployed yet):**
+
+1. GPT-6.2 Sol drafts bar- and lane-addressed structured notation from the authorised source images, including rests, pitches, durations, ties, lyrics, divisi, and explicit uncertain readings. Retain source/page/measure references. Use bounded chunks rather than a single unbounded response.
+2. Deterministic validation checks measure coverage, unique lane/event IDs, rhythmic totals, tie/link integrity, repeats and explicit part mapping. An independent GPT visual verification also checks every passage against the source; a structurally valid but wrong note is still a failure.
+3. Route discrepant or ambiguous passages, plus adjacent-bar context, to GPT-6.3 Astra. Re-run structural and independent visual verification on repaired passages. Bound retries and total API token/spend budgets; never accept unresolved discrepancies as verified. Record model, token usage, decision and source SHA in private, content-minimized logs; no credentials or private music in Git or public workflow logs.
+4. Convert verified structured notation into the current reviewed MusicXML and explicit mapping contract; preserve the existing score preparation, pronunciation, licensing, listening and protected publication gates. Audiveris may provide a corroborative draft when useful, but is not required.
+
+This path can initially use the existing GPT/Work score-review workflow without API charges. Unattended API integration must remain opt-in with private scoped credentials, a dry-run/mock provider and explicit budget limits, and must not run inside the network-denied synthesis process. No API credentials, paid trial, cutover, or live publication is authorised by this documentation change.
