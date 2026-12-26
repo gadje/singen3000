@@ -2,7 +2,7 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 UEBEN_DATA=/data PATH=/opt/venv/bin:$PATH
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-venv curl ca-certificates libseccomp2 ffmpeg nodejs \
-        fontconfig fonts-dejavu-core fonts-liberation tesseract-ocr-eng \
+        fontconfig fonts-dejavu-core fonts-liberation tesseract-ocr-eng libgtk-3-0t64 \
         libasound2t64 libbsd0 libc6 libmd0 libx11-6 libxau6 libxcb1 libxdmcp6 libxext6 libxi6 libxrender1 libxtst6 xdg-utils zlib1g \
     && curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
         'https://github.com/Audiveris/audiveris/releases/download/5.11.0/Audiveris-5.11.0-ubuntu24.04-x86_64.deb' \
