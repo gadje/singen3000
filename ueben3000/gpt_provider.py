@@ -1,0 +1,137 @@
+"""Opt-in OpenAI Responses provider for GPT notation routing.
+
+No network request is made at construction or import. The caller must pass a
+confirmed budget and consent to send the authorised image crop to the API.
+Keep this provider separate from the network-denied DiffSinger synthesis worker.
+"""
+import base64
+from decimal import Decimal
+import json
+import os
+import urllib.error
+import urllib.request
+from gpt_notation import SOL, ASTRA, validate_spec, sha
+
+# Standard short-context USD per million tokens, checked 2026-12-26.
+RATES = {SOL:(Decimal(2),Decimal(10)), ASTRA:(Decimal(8),Decimal(40))}
+BASE = "https://api.openai.com/v1/responses"
+MILLION = Decimal(1_000_000)
+
+class ProviderError(RuntimeError):
+    pass
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+class OpenAIProvider:
+    def __init__(self, *, allow_remote, budget_usd, max_calls, max_output_tokens=8192,
+                 max_input_tokens=60_000, request=None):
+        if allow_remote is not True:
+            raise ProviderError("Remote transcription must be explicitly enabled")
+        self.limit=Decimal(str(budget_usd))
+        if not self.limit.is_finite() or not 0<self.limit<=100:
+            raise ProviderError("Provide a positive bounded per-run USD budget")
+        if type(max_calls) is not int or not 1<=max_calls<=400:
+            raise ProviderError("Invalid maximum request count")
+        if type(max_output_tokens) is not int or not 1024<=max_output_tokens<=32768:
+            raise ProviderError("Invalid output token cap")
+        if type(max_input_tokens) is not int or not 1<=max_input_tokens<=128000:
+            raise ProviderError("Invalid input token cap")
+        self.max_calls=max_calls
+        self.max_output_tokens=max_output_tokens
+        self.max_input_tokens=max_input_tokens
+        self.calls=0
+        self.reserved=Decimal(0)
+        self.usage=[]
+        self._request=request if request is not None else self._http
+
+    @staticmethod
+    def _http(path,body):
+        key=os.environ.get("OPENAI_API_KEY","")
+        if not key or any(c.isspace() for c in key):
+            raise ProviderError("Set OPENAI_API_KEY through the private runtime secret store")
+        if path not in ("","/input_tokens"):
+            raise ProviderError("Unexpected API endpoint")
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+        try:
+            request=urllib.request.Request(BASE+path,data=json.dumps(body).encode(),method="POST",
+                headers={"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept":"application/json"})
+            with opener.open(request,timeout=240) as r:
+                if r.geturl()!=BASE+path:
+                    raise ProviderError("Unexpected API redirect")
+                raw=r.read(8*1024*1024+1)
+            if len(raw)>8*1024*1024:
+                raise ProviderError("API response too large")
+            return json.loads(raw)
+        except urllib.error.HTTPError as e:
+            # Do not log request content, key, API body, or remote errors.
+            raise ProviderError(f"OpenAI API HTTP {e.code}; no automatic retry") from None
+        except (urllib.error.URLError,TimeoutError,OSError,ValueError):
+            raise ProviderError("OpenAI API transport or response failure; no automatic retry") from None
+
+    def __call__(self, model,prompt,spec,crop,schema):
+        validate_spec(spec)
+        if not isinstance(crop,bytes) or not 0<len(crop)<=8*1024*1024 or sha(crop)!=spec["crop_sha256"]:
+            raise ProviderError("Source crop integrity check failed")
+        if crop.startswith(b"\x89PNG\r\n\x1a\n"): typ="png"
+        elif crop.startswith(b"\xff\xd8\xff"): typ="jpeg"
+        else: raise ProviderError("Remote input must be an original PNG/JPEG crop")
+        if model not in RATES or self.calls>=self.max_calls:
+            raise ProviderError("Model or API call budget exceeded")
+        if self.reserved>=self.limit:
+            raise ProviderError("API budget exhausted")
+        rate_in,rate_out=RATES[model]
+        common={
+            "model":model,
+            "reasoning":{"effort":"medium" if model==SOL else "high"},
+            "input":[
+                {"role":"developer","content":[{"type":"input_text","text":prompt}]},
+                {"role":"user","content":[
+                    {"type":"input_text","text":"Transcribe this exact source scope: "+json.dumps(spec,sort_keys=True)},
+                    {"type":"input_image","image_url":"data:image/"+typ+";base64,"+base64.b64encode(crop).decode(),"detail":"high"},
+                ]},
+            ],
+            "text":{"format":{"type":"json_schema","name":"ueben_notation_chunk","schema":schema,"strict":True}},
+        }
+        # The count endpoint receives the same private input as generation.
+        counted=self._request("/input_tokens",common)
+        n=counted.get("input_tokens") if isinstance(counted,dict) else None
+        if type(n) is not int or not 0<n<=self.max_input_tokens:
+            raise ProviderError("API count missing or exceeds input limit")
+        worst=(Decimal(n)*rate_in+Decimal(self.max_output_tokens)*rate_out)/MILLION
+        if self.reserved+worst>self.limit:
+            raise ProviderError("Next request exceeds remaining estimated USD budget")
+        # Reserve worst-case cost BEFORE submitting; retain it if outcome unclear.
+        self.reserved+=worst
+        self.calls+=1
+        response=self._request("",{**common,"max_output_tokens":self.max_output_tokens,
+                                      "store":False,"service_tier":"default"})
+        if not isinstance(response,dict):
+            raise ProviderError("Invalid API response")
+        usage=response.get("usage")
+        if not isinstance(usage,dict):
+            raise ProviderError("Response lacks token usage; reserved cost retained")
+        actual_in=usage.get("input_tokens"); actual_out=usage.get("output_tokens")
+        if type(actual_in) is not int or type(actual_out) is not int or not 0<=actual_in<=n or not 0<=actual_out<=self.max_output_tokens:
+            raise ProviderError("Unexpected API token use; stop and inspect billing")
+        actual=(Decimal(actual_in)*rate_in+Decimal(actual_out)*rate_out)/MILLION
+        self.reserved+=actual-worst
+        self.usage.append({"model":model,"input_tokens":actual_in,"output_tokens":actual_out,"estimated_usd":str(actual)})
+        if response.get("status")!="completed":
+            raise ProviderError("Incomplete or failed model response")
+        output=response.get("output",[])
+        if not isinstance(output,list):
+            raise ProviderError("Invalid response output")
+        items=[]
+        for item in output:
+            if not isinstance(item,dict):
+                raise ProviderError("Invalid response message")
+            if item.get("type")=="message":
+                items.extend(item.get("content",[]))
+        if len(items)!=1 or not isinstance(items[0],dict) or items[0].get("type")!="output_text":
+            raise ProviderError("Model returned a refusal or unsupported response")
+        try:
+            return json.loads(items[0]["text"])
+        except (ValueError,TypeError,KeyError):
+            raise ProviderError("Structured result was not JSON") from None
