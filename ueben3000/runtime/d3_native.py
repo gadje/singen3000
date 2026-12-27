@@ -69,7 +69,20 @@ class D3:
                 natural=np.maximum(1,np.rint(weights[1:])).astype(int).tolist()
                 if sum(natural)>=n: natural=aligned(weights[1:],n-1)
                 d=[n-sum(natural)]+natural
-            else: d=aligned(weights,n)
+            else:
+                # Preserve native consonant lengths rather than stretching them
+                # across sustained vowels; bound their collective share only.
+                vi=[k for k,t in enumerate(ps) if t in VOW]
+                if not vi and ps[0]=='m':vi=[0]
+                ci=[k for k in range(len(ps)) if k not in vi]
+                if vi and ci:
+                    cons=np.maximum(1,np.rint(weights[ci])).astype(int).tolist()
+                    cap=min(n-len(vi),max(len(ci),round(.40*n)))
+                    if sum(cons)>cap:cons=aligned(weights[ci],cap)
+                    vd=aligned(weights[vi],n-sum(cons));d=[0]*len(ps)
+                    for k,f in zip(ci,cons):d[k]=f
+                    for k,f in zip(vi,vd):d[k]=f
+                else:d=aligned(weights,n)
             durations+=d; j+=len(ps)
         n=sum(durations); assert n==end-start; pd=np.array([durations],np.int64)
         # Native note pitch timeline, including actual rests; note pitches on rests are held adjacent tones.
