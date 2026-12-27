@@ -22,8 +22,9 @@ function ready(fresh){
  $('pulses').innerHTML=beats.map(n=>'<span class="big"></span>'+(eighth?'<span></span>'.repeat(n-1):'')).join('')
  if(melodic){
   $('group').textContent+=' · '+bars[0].key+' major'
-  $('help').textContent=(isCall()?'Listen, then sing the phrase back on “la”.':'Hear the first note in the opening count-in, then sing from the score.')+' Follow the beat through the rests. The phrase repeats until your pitches and entries line up.'
+  $('help').textContent=(isCall()?'Listen, then sing the phrase back on “la”.':'Read each new phrase during its one-bar count-in, then sing. The starting-note cue is optional.')+' Follow the beat through the rests. The phrase repeats until your pitches and entries line up.'
   $('cue').disabled=false;$('pass').hidden=true
+  $('startCueOption').hidden=isCall()
  }else $('help').textContent=['Straight quavers/eighth notes, crotchets and longer notes.','Weak beats, isolated offbeat quavers and notes held across a beat.','Includes syncopation, triplets and semiquavers.'][level]+' After one opening count-in, '+(isCall()?'listen once, then clap or say “ta” back straight away.':'clap or say “ta” for each note you see.')+' Stay silent on rests. Match every note within ±0.12 beats to move on. Otherwise the same rhythm comes round again.'
  $('play').textContent='Start';$('hear').hidden=true
  if(melodic)$('status').textContent='Start on '+firstTone().label
@@ -138,21 +139,25 @@ function finish(){
  if(matched&&$('chime').checked)chime(Math.max(at,ctx.currentTime+.005))
  schedule(at,false,run.read,true,matched?'Next rhythm':'Same rhythm')
 }
-function schedule(at,preview,read,precounted=false,message='Count in'){
+function schedule(at,preview,read,precounted=false,message='Count in',newPhrase=false){
  taps=[];claps=[]
  const beat=60/Math.max(40,Math.min(140,+$('bpm').value||80)),tick=beat/12,length=bars[0].total*tick,duration=length*bars.length
- const callAt=at+(precounted?0:length)
+ const countIn=!precounted||(melodic&&!isCall()&&!preview&&newPhrase)
+ const callAt=at+(countIn?length:0)
  const begin=callAt+(isCall()&&!preview?duration:0)
  const events=bars.flatMap((bar,i)=>bar.notes.filter(n=>!n.rest).map(n=>({time:i*length+n.at*tick,len:n.d*tick,m:n.m})))
+ const firstCue=melodic&&!isCall()&&!preview&&countIn&&$('startCue').checked
+ const cueDuration=firstCue?Math.min(length,groups[metre()].slice(0,2).reduce((sum,n)=>sum+n*6,0)*tick):0
  const rests=melodic?bars.flatMap((bar,i)=>bar.notes.filter(n=>n.rest).map(n=>({time:i*length+n.at*tick,len:n.d*tick}))):[]
- run={events,rests,frames:[],start:at,callAt,begin,preview,duration,beat,tick,message,expected:events.map(n=>n.time),outputDelay:(ctx.outputLatency||0)+(ctx.baseLatency||0),read}
+ run={events,rests,frames:[],start:at,callAt,begin,preview,duration,beat,tick,message,expected:events.map(n=>n.time),outputDelay:(ctx.outputLatency||0)+(ctx.baseLatency||0),read,cueDuration}
  // The first bar of the next round is already on the audio clock.
- // Only the opening round adds a count-in.
+ // For a new melody sight-reading phrase that reserved bar is its count-in.
+ // Schedule only the remaining bars plus the next reserved bar.
  const musicBars=bars.length*(isCall()&&!preview?2:1)
- backing(at+(precounted?length:0),musicBars+(precounted?0:preview?1:2),tick)
+ backing(at+(precounted?length:0),musicBars+(precounted?(countIn?1:0):preview?1:2),tick)
  if(isCall()||preview){
   for(const e of events)if(melodic)singTone(callAt+e.time,e.len,e.m);else example(callAt+e.time,e.len)
- }else if(melodic&&!precounted)singTone(at,Math.min(1.45,length*.61),firstTone().m)
+ }else if(firstCue)singTone(at,cueDuration,firstTone().m)
 
  animate()
 }

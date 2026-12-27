@@ -26,7 +26,9 @@ function melodyMic(){
   if(now-last<.014)return
   last=now
   const t=now-run.begin-run.outputDelay-delay-Math.max(-200,Math.min(600,+$('delay').value||0))/1000
-  if(t<-.2||t>=run.duration)return
+  // A count-in cue that reaches the first downbeat must not score itself as an early entry.
+  const cueNearEntry=run.cueDuration>0&&run.callAt-run.start-run.cueDuration<.2
+  if(t<(cueNearEntry?0:-.2)||t>=run.duration)return
   analyser.getFloatTimeDomainData(data)
   const {m}=detect(data)
   run.frames.push({t,m})
@@ -78,7 +80,7 @@ function melodyFinish(){
   !run.read?'Same phrase · Tap Got it to advance after this turn.':
   !frames.some(f=>f.m!==null)?'No clear pitch yet. Try singing closer to the mic.':
   over?'Leave a little space for the rests.':'Same phrase · ↑ sing higher, ↓ sing lower, – unclear.'
- schedule(run.begin+run.duration,false,run.read,true,advance?'Next phrase':'Same phrase')
+ schedule(run.begin+run.duration,false,run.read,true,advance?'Next phrase':'Same phrase',advance)
 }
 function melodySetup(){
  const voice=$('voice')
