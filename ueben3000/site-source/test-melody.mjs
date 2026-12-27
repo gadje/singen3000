@@ -69,6 +69,8 @@ for(const mode of ['call','read'])for(const level of [0,1,2])for(const rhythm of
   take=state().run
   for(;state().run===take&&time<take.begin+take.duration+.1;time+=.017)frame()
   assert.equal(phrase===state().bars[0].phrase,detune===1,JSON.stringify([mode,level,rhythm,phrase,el('feedback').textContent]))
+  const next=state().run,bar=next.duration/2
+  assert(Math.abs(next.begin-next.start-(mode==='read'?(detune===1?0:bar):next.duration))<1e-6)
  }
  await el('play').onclick()
  assert(closed)
@@ -125,3 +127,10 @@ for(const mobile of [false,true])for(const metre of Object.keys(groups))for(cons
  await el('play').onclick();assert(!state().run)
 }
 console.log('80 sight-reading settings: fresh count-in, continuous clicks, optional cue, repeat, advance, Stop and manual-next passed')
+
+// A cue extending through both compound beats must not register as an early sung note.
+el('mic').checked=true;el('metre').value='6/8';el('bars').value=1;el('bpm').value=126;el('startCue').checked=true;el('mode').onchange();tabs[0].onclick();await el('play').onclick();take=state().run
+for(time=take.begin-.35;time<take.begin;time+=.017)frame()
+assert.equal(take.frames.length,0,'starting cue must not enter the mic score before the response starts')
+await el('play').onclick();assert(!state().run)
+console.log('Compound-meter count-in excludes pre-entry microphone samples')
