@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "profile_id": "choir-d3",
-  "status": "required_pending_implementation_and_verification",
+  "status": "native_duration_pitch_variance_staged_worker_integration_pending",
   "applies_to": [
     "Shisakune Symphonic",
     "Shisakune Smooth",
@@ -23,7 +23,14 @@
   },
   "phrasing": {
     "avoid_hard_note_and_rest_masking": true,
-    "retain_natural_phrase_boundaries": true
+    "retain_natural_phrase_boundaries": true,
+    "rest_cleanup": {
+      "source": "reviewed_score_note_intervals",
+      "lead_seconds": 0.19,
+      "release_seconds": 0.15,
+      "raised_cosine_ramp_seconds": 0.065,
+      "require_unity_during_notes": true
+    }
   },
   "quality_gate": {
     "missing_native_model_or_unverified_implementation": "block",
@@ -32,5 +39,31 @@
     "require_score_time_and_pitch_verification": true,
     "require_subjective_quality_approval_before_full_release": true
   },
-  "note": "D3 settings are the target profile for all five selected configurations. Exact model-specific inference, diffusion, control, and mixing parameters must be recovered and verified rather than guessed. This file records the required migration configuration; it is not evidence that the worker implements it. Do not cut over or release audio using the prior acoustic-only fixed-pitch path."
+  "note": "D3 settings are the target profile for all five selected configurations. Exact model-specific inference, diffusion, control, and mixing parameters must be recovered and verified rather than guessed. This file records the required migration configuration; it is not evidence that the worker implements it. Do not cut over or release audio using the prior acoustic-only fixed-pitch path.",
+  "variance": {
+    "source": "voicebank_native_variance_prediction",
+    "strength": 1,
+    "zero_fallback": false,
+    "model_parameters": {
+      "Shisakune Symphonic": [
+        "breathiness",
+        "voicing",
+        "tension"
+      ],
+      "Shisakune Smooth": [
+        "breathiness",
+        "voicing",
+        "tension"
+      ],
+      "Kiiro Soft": [
+        "tension"
+      ],
+      "Alex Floarea Awaken": [
+        "tension"
+      ],
+      "TIGER Disco": []
+    },
+    "no_variance_inputs": "explicitly verify model graph and skip predictor",
+    "note": "Acoustic variance inputs are not neutral at zero; pass the exact bank's native predictions. Synthetic fresh synthesis passed for all five. Full score worker integration and release verification remain pending."
+  }
 }

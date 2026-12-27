@@ -1,8 +1,9 @@
-"""D3-style native duration and pitch reconstruction for reviewed syllable/score input.
+"""D3-style native duration, pitch and variance reconstruction for reviewed syllable/score input.
 This module is staged, not yet wired into the production render_job path.
 No network: renderer installs seccomp before ONNX import. Score stays private.
 """
 import renderer as r
+from native_variance import NativeVariance
 import numpy as np
 import yaml, pathlib, json, ast, sys, hashlib, math
 from scipy.signal import correlate
@@ -38,7 +39,7 @@ class Native:
 
 class D3:
     def __init__(self,name):
-        base,sp,_=r.VOICES[name]; self.v=r.Voice(name);self.dur=Native(base,sp,'dsdur');self.pitch=Native(base,sp,'dspitch'); self.fps=self.v.sr/self.v.hop
+        base,sp,_=r.VOICES[name]; self.v=r.Voice(name);self.dur=Native(base,sp,'dsdur');self.pitch=Native(base,sp,'dspitch'); self.fps=self.v.sr/self.v.hop; self.variance=NativeVariance(r.rt,base,sp,self.v.ac)
         assert all((m.c['sample_rate'],m.c['hop_size'])==(self.v.sr,self.v.hop) for m in [self.dur,self.pitch]); print('native',name,'duration',self.dur.speaker,'pitch',self.pitch.speaker,flush=True)
     def synth(self,syllables,ph,steps=20):
         # Natural score phrases, with an explicit half-second pre-roll. Align vowel onset to notation;
@@ -105,9 +106,9 @@ class D3:
         f0=(440*2**((final-69)/12)).astype(np.float32)
         ph_frames=np.repeat(np.array(raw),durations); f0[ph_frames=='SP']=0
         phones=[p if p in self.v.ph else 'en/'+p for p in raw]; assert all(p in self.v.ph for p in phones); langs=[self.v.langs.get('en',0) if p!='SP' else 0 for p in raw]
-        audio=self.v.synth(phones,durations,f0,langs,steps=steps); assert np.isfinite(audio).all()
+        controls,variance_report=self.variance.synth(phones,durations,f0,steps=steps); audio=self.v.synth(phones,durations,f0,langs,steps=steps,controls=controls); assert np.isfinite(audio).all()
         # Smooth only outer pre/post-roll boundaries, never chop a sung note/consonant at its written end.
         fade=min(round(.02*self.v.sr),len(audio)//2); audio[:fade]*=np.linspace(0,1,fade);audio[-fade:]*=np.linspace(1,0,fade)
-        report={'start_frame':start,'end_frame':end,'native_pitch_std_semitones':float(np.std(native-target)),'d3_pitch_std_semitones':float(np.std(final-target)),'duration_predictor_calls':1,'pitch_predictor_calls':1,'phonemes':len(raw),'frames':n,'peak':float(np.max(np.abs(audio)))}
+        report={**variance_report,'start_frame':start,'end_frame':end,'native_pitch_std_semitones':float(np.std(native-target)),'d3_pitch_std_semitones':float(np.std(final-target)),'duration_predictor_calls':1,'pitch_predictor_calls':1,'phonemes':len(raw),'frames':n,'peak':float(np.max(np.abs(audio)))}
         return audio,start*self.v.hop,report
 
