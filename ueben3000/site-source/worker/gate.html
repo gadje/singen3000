@@ -4,10 +4,18 @@
 main{width:min(100%,410px);background:#fffaf7;border-radius:22px;padding:clamp(24px,6vw,42px);box-shadow:0 20px 70px #100f3633}
 strong{font-size:.84rem;text-transform:uppercase;letter-spacing:2px;color:#844464}h1{font:normal 2.6rem/1.1 Georgia;margin:12px 0 30px;letter-spacing:-.04em}
 input,button{display:block;width:100%;font:inherit;border:1px solid #9896ac;padding:14px;border-radius:10px;margin-top:8px}button{background:#28285b;color:white;cursor:pointer;margin-top:18px;border:0;font-weight:600}button:hover{background:#47417d}p{margin:12px 0 0;color:#853557}p:empty{display:none}
-body{grid-template-columns:minmax(0,1fr);justify-items:center}main,input{min-width:0}input{font-size:16px}</style>
-<main><strong>Singen3000</strong><h1>Üben3000</h1><form><label>Choir password<input type="password" autocomplete="current-password" maxlength="128" required></label><button>Unlock</button></form><p role="status"></p></main>
+body{grid-template-columns:minmax(0,1fr);justify-items:center}main,input{min-width:0}input{font-size:16px}
+.password-row{display:flex;align-items:stretch;gap:8px;margin-top:8px}.password-row input{flex:1;margin:0;width:0}.password-row button{flex:none;width:auto;margin:0;padding:0 12px;color:#28285b;background:transparent;border:1px solid #9896ac;min-height:44px;font-size:.875rem}.password-row button:hover{background:#eeebf6}.password-row button:focus-visible{outline:2px solid #28285b;outline-offset:2px}</style>
+<main><strong>Singen3000</strong><h1>Üben3000</h1><form><label for="choir-password">Choir password</label><div class="password-row"><input id="choir-password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" id="password-visibility" aria-controls="choir-password">Show</button></div><button type="submit" id="unlock-button">Unlock</button></form><p role="status"></p></main>
 <script type="module">
-const form=document.querySelector('form'),msg=document.querySelector('p'),btn=form.querySelector('button'),input=form.querySelector('input')
+const form=document.querySelector('form'),msg=document.querySelector('p'),btn=document.getElementById('unlock-button'),input=document.getElementById('choir-password'),visibility=document.getElementById('password-visibility')
+function setPasswordVisible(visible){
+ input.type=visible?'text':'password'
+ visibility.textContent=visible?'Hide':'Show'
+ visibility.setAttribute('aria-label',visible?'Hide password':'Show password')
+}
+setPasswordVisible(false)
+visibility.addEventListener('click',()=>setPasswordVisible(input.type==='password'))
 const slot='singen-access-v1',nativeFetch=window.fetch.bind(window)
 const route=location.pathname.slice(1).replace(/\.html$/,'')||'home'
 const page=route==='requiescat'?'index':route==='harmony'?'long-tones':route
@@ -60,6 +68,6 @@ async function unlock(saved){
  }catch{msg.textContent=saved?'Please enter the choir password again.':'Unable to open the music. Please try again.'}
  finally{btn.disabled=false}
 }
-form.onsubmit=e=>{e.preventDefault();unlock()}
+form.onsubmit=e=>{e.preventDefault();setPasswordVisible(false);unlock()}
 try{const saved=JSON.parse(sessionStorage.getItem(slot));if(saved)unlock(saved)}catch{}
 </script></html>
