@@ -129,6 +129,15 @@ class Native(unittest.TestCase):
             report=worker.check_output(out,job,jf.job_id(job))
             self.assertEqual(len(report['parts']),5)
             self.assertEqual(sum(p['checked_sustained_runs'] for p in report['parts']),10)
+            # Keep reviewable candidates privately, but never approve/package flagged notes.
+            report['parts'][0]['sustained_flags']=[{'note_index':0,'reason':'pitch-or-periodicity'}]
+            (out/'report.json').write_text(json.dumps(report))
+            self.assertEqual(len(worker.check_output(out,job,jf.job_id(job),allow_review_flags=True)['parts'][0]['sustained_flags']),1)
+            with self.assertRaisesRegex(ValueError,'Unresolved sustained-note review flags'):worker.check_output(out,job,jf.job_id(job))
+            report['parts'][0]['sustained_flags']=[{'note_index':1000,'reason':'pitch-or-periodicity'}]
+            (out/'report.json').write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError,'Invalid sustained-note review report'):worker.check_output(out,job,jf.job_id(job),allow_review_flags=True)
+            report['parts'][0]['sustained_flags']=[]
             # Missing native controls must be rejected even if the PCM hash is valid.
             report['parts'][0]['native'][0]['variance_predictor_calls']=0
             (out/'report.json').write_text(json.dumps(report))

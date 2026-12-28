@@ -152,3 +152,45 @@ proof of sound quality. A private, real all-five-voice staging smoke on the
 existing volume remains a separate acceptance gate before the live scheduler
 can be switched. Keep that gate, reviewed-score and authorised publication
 checks intact; no production cutover yet.
+
+## Reviewed full-score acceptance staging (28 December 2026)
+
+The private native staging probe succeeded on the existing encrypted 10 GiB
+Fly volume: five exact voice configurations, ten sustained-note checks,
+102-second guest verification, and a clean stopped Machine. No GPT API usage
+or production change occurred.
+
+The next gated acceptance job reuses the already-reviewed complete supplied
+score checkpoint (932 notes, eight voice lanes, 52 bars) and exact saved
+syllable dictionary. Canonical v2 note grids are checked against the prior
+transcription, with no new model transcription. The one-time compressed job
+is transferred as the repository secret `UEBEN_NATIVE_TEST_JOB` into the
+existing private Fly Machine using its authenticated API, never via Git or
+public logs. The actual worker verifies all native voice graphs, acquires
+its normal locks, renders at most one job, stores a persistent review state,
+then produces a reviewer-encrypted export of the exact WAV stems and report.
+The staging runner checks the ciphertext hash, returns only the encrypted
+review envelope and aggregate QA counts, removes the temporary file mounting
+configuration and leaves the Machine stopped. No API/provider credentials
+are passed to the guest. The example workflow is activated only after the
+owner installs the one-time input secret; remove the secret after the test.
+
+Sustained-note failures now retain the complete candidate in `Needs review`
+with explicit note indices, instead of losing already synthesized material.
+The strict QA/approval/packaging path still rejects any sustained flags.
+The actual output must be independently compared with the score and earlier
+approved render; review the private real-score package and protected access
+bridge before any publication or production scheduler cutover. No live
+player or queue has been changed by this preparation.
+
+The private prior-player transport preflight independently matched all 932
+pitch/part events and all 52 printed bars against the supplied checkpoint
+(timing difference below one microsecond) and recovered 12 unchanged score
+system PNGs. The same source-bound metadata is now adapted to the original
+`Singen3000-1` player format only after checking every quantised note and bar.
+A local real-data preflight with the *prior approved* audio at 64 kbps mono
+produced a 19.27 MB package under the existing 22 MiB limit, passed the existing
+validator and all seven isolated protected-publish tests. This is not a new
+render or a production publication. For larger scores or retaining the current
+96 kbps audio, separate authenticated audio objects are preferable; do not
+silently lower production quality merely to fit the monolithic upload limit.

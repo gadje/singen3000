@@ -65,6 +65,31 @@ def mp3(wav,out,samples,rate,bitrate):
     return base64.b64encode(out.read_bytes()).decode()
 
 
+def normalise_bound_metadata(meta,job):
+    """Adapt a private, already-reviewed timed checkpoint without inventing notes.
+
+    Call only after checking the exact metadata hash against the approved job.
+    Original per-part onset/end/pitch must match every frame-quantised note.
+    """
+    if meta.get('format')=='Singen3000-1':return meta
+    required={'title','composer','sha256','voices','bpm','starts','printedBars','rows','beatGrid','marks','notes'}
+    need(set(meta)==required,'Unknown reviewed checkpoint metadata shape')
+    need(len(meta['notes'])==len(meta['voices'])==len(job['parts']),'Checkpoint voice count differs')
+    def frame(t):return round(t*job['sample_rate']/job['hop_size'])
+    need([frame(x) for x in meta['starts']]==job['bar_frames'],'Checkpoint bar grid differs')
+    music=[]
+    from job_format import note_grid
+    for i,(part,line) in enumerate(zip(job['parts'],meta['notes'])):
+        verified=note_grid(part)
+        need(len(line)==len(verified),'Checkpoint note count differs')
+        for original,render in zip(line,verified):
+            a,b,p=original['start'],original['end'],original['pitch']
+            need((frame(a),frame(b),p)==(render['start_frame'],render['end_frame'],render['midi']),'Checkpoint note differs from reviewed render grid')
+            music.append([a,b-a,i,[p]])
+    result={k:v for k,v in meta.items() if k!='notes'}
+    result['format']='Singen3000-1';result['music']=sorted(music,key=lambda n:(n[0],n[2]))
+    return result
+
 def pack(data,ident,metadata_path,layout_path,destination,bitrate):
     data=data.resolve(); need(len(ident)==64 and all(c in '0123456789abcdef' for c in ident),'Invalid job ID')
     with contextlib.closing(sqlite3.connect((data/'queue.sqlite3').as_uri()+'?mode=ro',uri=True)) as db:
@@ -76,6 +101,7 @@ def pack(data,ident,metadata_path,layout_path,destination,bitrate):
     output=(data/row['output']).resolve(); need(output.is_relative_to(data/'outputs'),'Unexpected render output path')
     report=check_output(output,job,ident)
     need(abs(meta['starts'][-1]-report['samples_per_part']/report['sample_rate'])<=job['hop_size']/job['sample_rate'],'Player/render timeline mismatch')
+    meta=normalise_bound_metadata(meta,job)
     layout,images=layout_images(layout_path,job['source_sha256'],len(meta['printedBars']))
     audio=[]
     with tempfile.TemporaryDirectory(prefix='package-',dir=data) as temp:

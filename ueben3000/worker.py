@@ -123,7 +123,7 @@ def change_state(db, ident, old, new):
             raise ValueError(f'Expected an existing job in state {old}')
 
 
-def check_output(output, job, ident):
+def check_output(output, job, ident, *, allow_review_flags=False):
     require_native(job)
     report = json.loads((output / 'report.json').read_text())
     if report.get('schema_version')!=2 or report.get('synthesis_profile')!=PROFILE or not report.get('native_model_fingerprints'):
@@ -144,6 +144,11 @@ def check_output(output, job, ident):
         durations=[n['end_frame']-n['start_frame'] for n in notes]
         if p.get('checked_sustained_runs')!=sum(n>=24 for n in durations) or p.get('short_runs_requiring_review')!=sum(n<24 for n in durations):
             raise ValueError('Sustained-note QA report incomplete')
+        flags=p.get('sustained_flags')
+        if not isinstance(flags,list) or any(not isinstance(f,dict) or set(f)!={'note_index','reason'} or type(f['note_index']) is not int or not 0<=f['note_index']<len(durations) or durations[f['note_index']]<24 or f['reason'] not in ('silent','pitch-or-periodicity') for f in flags) or len({f['note_index'] for f in flags})!=len(flags):
+            raise ValueError('Invalid sustained-note review report')
+        if flags and not allow_review_flags:
+            raise ValueError('Unresolved sustained-note review flags; approval and packaging blocked')
         expected=set(profile['variance']['model_parameters'][p['voice']])
         if not p.get('score_aware_rest_cleanup') or not p.get('native') or not p.get('native_duration_model_speaker') or not p.get('native_pitch_model_speaker'):
             raise ValueError('Missing approved native predictor/rest report')
@@ -177,7 +182,7 @@ def render(root, runtime, db, row, owner):
             (stage / 'audio').mkdir()
             with exclusive(runtime / 'queue.lock') as lock, log.open('w') as stream:
                 subprocess.run([sys.executable, '-I', str(ROOT / 'render_job.py'), str(runtime), str(stage / 'input.json'), str(stage / 'audio')], check=True, timeout=3600, stdout=stream, stderr=subprocess.STDOUT, pass_fds=(lock.fileno(),owner.fileno()))
-            check_output(stage / 'audio', json.loads(row['payload']), ident)
+            check_output(stage / 'audio', json.loads(row['payload']), ident, allow_review_flags=True)
             destination = outputs / attempt
             (stage / 'audio').rename(destination)
         finish(db, ident, 'Needs review', output=str(destination.relative_to(root)), log=str(log.relative_to(root)))

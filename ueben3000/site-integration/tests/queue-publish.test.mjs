@@ -22,8 +22,8 @@ test('publishes the matching payload once and clears key',async()=>{const f=fake
 test('after interrupted finalisation only identical bytes can finish',async()=>{const f=fake();f.setFail(true);assert.equal((await call(f)).status,409);assert.equal(f.row.status,'Publishing');assert.ok(f.objects.has('players/'+id));f.setFail(false);assert.equal((await call(f,{...payload,title:'Different'})).status,409);assert.equal((await call(f)).status,201);assert.equal(f.row.status,'Published');});
 test('conflicting R2 object during recovery is not overwritten',async()=>{const f=fake();f.setFail(true);await call(f);f.objects.set('players/'+id,new Uint8Array([55]));f.setFail(false);assert.equal((await call(f)).status,409);assert.equal(f.objects.get('players/'+id)[0],55);});
 
-if(process.env.UEBEN_SYNTHETIC_PLAYER){
- test('full packaged synthetic player passes protected mock publication',async()=>{
-  const {readFileSync}=await import('node:fs');const d=JSON.parse(readFileSync(process.env.UEBEN_SYNTHETIC_PLAYER,'utf8'));const f=fake();f.row.id=d.sha256;f.objects.set('scores/'+d.sha256,new Uint8Array([0]));const r=await call(f,d);assert.equal(r.status,201);assert.equal(f.row.status,'Published');assert.ok(f.objects.has('players/'+d.sha256));
+if(process.env.UEBEN_SYNTHETIC_PLAYER||process.env.UEBEN_PRIVATE_TEST_PLAYER){
+ test('full private packaged player passes protected mock publication',async()=>{
+  const {readFileSync}=await import('node:fs');const d=JSON.parse(readFileSync(process.env.UEBEN_PRIVATE_TEST_PLAYER||process.env.UEBEN_SYNTHETIC_PLAYER,'utf8'));const f=fake();f.row.id=d.sha256;f.objects.set('scores/'+d.sha256,new Uint8Array([0]));const r=await call(f,d);assert.equal(r.status,201);assert.equal(f.row.status,'Published');assert.ok(f.objects.has('players/'+d.sha256));
  });
 }

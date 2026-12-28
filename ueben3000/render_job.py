@@ -76,21 +76,29 @@ def main(runtime, input_path, output):
                 raise ValueError('Missing native duration/pitch prediction')
             if q.get('variance_predictor_calls')!=(1 if expected else 0) or set(q.get('variance_parameters',[]))!=set(expected):
                 raise ValueError('Missing native variance prediction')
-        checked=short=0
-        for note in validation.note_grid(part):
+        checked=short=0; flags=[]
+        for index,note in enumerate(validation.note_grid(part)):
             a,b=note['start_frame'],note['end_frame']
             freq=440*2**((note['midi']-69)/12)
-            c,n=check_voiced_runs(stem[a*v.hop:b*v.hop],[[b-a,freq]],v.sr,v.hop,name)
-            checked+=c;short+=n
+            try:
+                c,n=check_voiced_runs(stem[a*v.hop:b*v.hop],[[b-a,freq]],v.sr,v.hop,name)
+                checked+=c;short+=n
+            except ValueError as exc:
+                if b-a<24: raise
+                reason=str(exc)
+                if reason==f"{name}: silent sustained note": flag="silent"
+                elif reason==f"{name}: sustained note failed pitch/periodicity check": flag="pitch-or-periodicity"
+                else: raise
+                checked+=1;flags.append({"note_index":index,"reason":flag})
         path=output/f'{name}.wav'
         write(path,v.sr,np.rint(stem*32767).astype(np.int16))
         with path.open('rb') as stream:digest=hashlib.file_digest(stream,'sha256').hexdigest()
         report['parts'].append({'part':name,'voice':voice_name,'version':v.version,'file':path.name,'samples':total,
            'peak_before_gain':peak,'gain':gain,'pre_gain_median_rms':level,'sha256':digest,
-           'checked_sustained_runs':checked,'short_runs_requiring_review':short,
+           'checked_sustained_runs':checked,'short_runs_requiring_review':short,'sustained_flags':flags,
            'native_duration_model_speaker':model.dur.speaker,'native_pitch_model_speaker':model.pitch.speaker,
            'variance_file_sha256':model.variance.files,'score_aware_rest_cleanup':True,'native':qa})
-        print(f'{name}: {voice_name}, {total} samples, {checked} sustained notes, {short} review-only short notes',flush=True)
+        print(f'{name}: {voice_name}, {total} samples, {checked} sustained notes, {short} review-only short notes, {len(flags)} sustained flags',flush=True)
         del stem,model,v
         gc.collect()
     (output/'report.json').write_text(json.dumps(report,indent=2,allow_nan=False)+'\n')
