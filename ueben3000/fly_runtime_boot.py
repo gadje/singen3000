@@ -153,13 +153,16 @@ with (ROOT/"install.lock").open("a") as lock:
     import tempfile
     with tempfile.TemporaryDirectory(dir=probe,prefix="synthetic-") as tmp:
         tmp=Path(tmp)
-        job=tmp/"job.json"; job.write_text("{\"schema_version\":1,\"title\":\"Synthetic two-note technical test\",\"source_sha256\":\"c7dc446c29f26fbcdfeb83791acf54b9fe00ad31c1385bb47c5f9f305127b523\",\"musicxml_sha256\":\"c7dc446c29f26fbcdfeb83791acf54b9fe00ad31c1385bb47c5f9f305127b523\",\"review_sha256\":\"4675ad86e41a145ec775d6179e6c384b395aceb1c6c547e3297977701a769b73\",\"player_metadata_sha256\":\"a51a7fcbfdd6c4e8ef746f9b056bc9cd4612d2fcea720e7fbe2855c4688c0156\",\"score_verified\":true,\"render_permission_confirmed\":true,\"reviewed_by\":\"Synthetic test reviewer\",\"sample_rate\":44100,\"hop_size\":512,\"frames_total\":172,\"context_padding_frames\":18,\"parts\":[{\"part\":\"S1\",\"phrases\":[{\"start_frame\":0,\"phonemes\":[\"en/l\",\"en/aa\",\"en/l\",\"en/aa\"],\"durations\":[7,79,7,79],\"f0_runs\":[[86,293.6647679174076],[86,329.6275569128699]],\"language_ids\":[1,1,1,1]}]},{\"part\":\"S2\",\"phrases\":[{\"start_frame\":0,\"phonemes\":[\"en/l\",\"en/aa\",\"en/l\",\"en/aa\"],\"durations\":[7,79,7,79],\"f0_runs\":[[86,293.6647679174076],[86,329.6275569128699]],\"language_ids\":[1,1,1,1]}]},{\"part\":\"A2\",\"phrases\":[{\"start_frame\":0,\"phonemes\":[\"l\",\"aa\",\"l\",\"aa\"],\"durations\":[7,79,7,79],\"f0_runs\":[[86,293.6647679174076],[86,329.6275569128699]],\"language_ids\":null}]},{\"part\":\"T\",\"phrases\":[{\"start_frame\":0,\"phonemes\":[\"en/l\",\"en/aa\",\"en/l\",\"en/aa\"],\"durations\":[7,79,7,79],\"f0_runs\":[[86,146.8323839587038],[86,164.81377845643496]],\"language_ids\":[1,1,1,1]}]},{\"part\":\"B\",\"phrases\":[{\"start_frame\":0,\"phonemes\":[\"en/l\",\"en/aa\",\"en/l\",\"en/aa\"],\"durations\":[7,79,7,79],\"f0_runs\":[[86,146.8323839587038],[86,164.81377845643496]],\"language_ids\":null}]}]}")
+        job=tmp/"job.json"
+        with job.open("w") as stream:
+            subprocess.run([sys.executable,str(APP/"smoke_job.py")],cwd=APP,stdout=stream,check=True,timeout=30)
+
         out=tmp/"audio"; out.mkdir()
         start=time.monotonic()
         with (runtime/"queue.lock").open("a") as render_lock:
             fcntl.flock(render_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             subprocess.run([sys.executable,"-I",str(APP/"render_job.py"),str(runtime),str(job),str(out)],
-                           check=True,timeout=300,pass_fds=(render_lock.fileno(),))
+                           check=True,timeout=900,pass_fds=(render_lock.fileno(),))
         report=json.loads((out/"report.json").read_text())
         need(len(report["parts"])==5 and sum(p["checked_sustained_runs"] for p in report["parts"])==10,"Five-stem pitch QA failed")
         print(f"Actual five-stem synthetic render: {time.monotonic()-start:.1f}s; 10 sustained notes checked",flush=True)

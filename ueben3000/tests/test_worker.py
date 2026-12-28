@@ -10,12 +10,21 @@ import job_format
 import worker
 
 
-def fixture():
+def legacy_fixture():
     return {'schema_version': 1, 'source_sha256': hashlib.sha256(b'synthetic').hexdigest(),
             'title': 'Synthetic fixture', 'score_verified': True, 'render_permission_confirmed': True,
             'reviewed_by': 'test', 'sample_rate': 44100, 'hop_size': 512, 'frames_total': 20,
             'parts': [{'part': 'S', 'phrases': [{'start_frame': 1, 'phonemes': ['SP','en/aa'],
               'durations': [2,8], 'f0_runs': [[2,0],[8,220]], 'language_ids': [0,1]}]}]}
+
+
+def fixture():
+    return {'schema_version':2,'synthesis_profile':job_format.PROFILE,
+            'source_sha256':hashlib.sha256(b'synthetic native').hexdigest(),
+            'title':'Synthetic fixture','score_verified':True,'render_permission_confirmed':True,
+            'reviewed_by':'test','sample_rate':44100,'hop_size':512,'frames_total':86,
+            'bar_frames':[0,86],'parts':[{'part':'S','syllables':[{'phonemes':['l','aa'],
+            'nucleus':1,'language':'en','notes':[{'start_frame':0,'end_frame':86,'midi':57}]}]}]}
 
 
 class Validation(unittest.TestCase):
@@ -29,17 +38,17 @@ class Validation(unittest.TestCase):
                 job_format.validate(job)
 
     def test_wrong_pitch_length(self):
-        job = fixture(); job['parts'][0]['phrases'][0]['f0_runs'][-1][0] = 7
+        job = legacy_fixture(); job['parts'][0]['phrases'][0]['f0_runs'][-1][0] = 7
         with self.assertRaises(ValueError):
             job_format.validate(job)
 
     def test_overlapping(self):
-        job = fixture(); job['parts'][0]['phrases'] *= 2
+        job = fixture(); job['parts'][0]['syllables'] *= 2
         with self.assertRaises(ValueError):
             job_format.validate(job)
 
     def test_bad_values(self):
-        job = fixture(); job['parts'][0]['phrases'][0]['f0_runs'][-1][1] = float('nan')
+        job = fixture(); job['parts'][0]['syllables'][0]['notes'][0]['midi'] = float('nan')
         with self.assertRaises(ValueError):
             job_format.validate(job)
 
@@ -67,6 +76,19 @@ class Queue(unittest.TestCase):
         worker.finish(self.db, ident, 'Failed', error='test')
         worker.change_state(self.db, ident, 'Failed', 'Queued')
         self.assertEqual(worker.claim(self.db)['attempt'], 1)
+
+    def test_legacy_rejected(self):
+        job_format.validate(legacy_fixture())
+        with self.assertRaisesRegex(ValueError,'Legacy fixed-pitch'):
+            worker.enqueue(self.db,legacy_fixture())
+
+    def test_lock_before_interruption_recovery(self):
+        ident,_=worker.enqueue(self.db,fixture())
+        worker.claim(self.db)
+        runtime=worker.install_scripts(self.root)
+        with worker.exclusive(runtime/'queue.lock'):
+            with self.assertRaises(BlockingIOError):worker.run(self.root,self.db,1)
+        self.assertEqual(self.db.execute("SELECT state FROM jobs WHERE id=?",(ident,)).fetchone()['state'],'Rendering')
 
     def test_duplicate_source_before_review(self):
         worker.enqueue(self.db, fixture())

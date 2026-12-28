@@ -1,5 +1,5 @@
 """D3-style native duration, pitch and variance reconstruction for reviewed syllable/score input.
-This module is staged, not yet wired into the production render_job path.
+The worker supplies explicitly reviewed note grids and phonemes.
 No network: renderer installs seccomp before ONNX import. Score stays private.
 """
 import renderer as r
@@ -9,7 +9,7 @@ import yaml, pathlib, json, ast, sys, hashlib, math
 from scipy.signal import correlate
 from scipy.io.wavfile import write
 
-VOW=set('aa ae ah ao aw ax ay eh er ey ih iy ow oy uh uw'.split())
+VOW=set('aa ae ah ao aw ax ay eh er ey ih iy ow oy uh uw oh'.split())
 
 def aligned(weights,n):
     weights=np.asarray(weights,dtype=float); assert n>=len(weights)>0 and np.isfinite(weights).all(),(n,len(weights))
@@ -40,17 +40,26 @@ class Native:
 class D3:
     def __init__(self,name):
         base,sp,_=r.VOICES[name]; self.v=r.Voice(name);self.dur=Native(base,sp,'dsdur');self.pitch=Native(base,sp,'dspitch'); self.fps=self.v.sr/self.v.hop; self.variance=NativeVariance(r.rt,base,sp,self.v.ac)
+        expected={'Shisakune Symphonic':{'breathiness','voicing','tension'},'Shisakune Smooth':{'breathiness','voicing','tension'},'Kiiro Soft':{'tension'},'Alex Floarea Awaken':{'tension'},'TIGER Disco':set()}[name]
+        assert set(self.variance.names)==expected, 'Missing/unexpected native variance controls'
+        assert all(not model.langs or 'en' in model.langs for model in (self.dur,self.pitch)) and (not self.v.langs or 'en' in self.v.langs), 'English language mapping missing'
+        assert not self.variance.names or not self.variance.lang or 'en' in self.variance.lang
         assert all((m.c['sample_rate'],m.c['hop_size'])==(self.v.sr,self.v.hop) for m in [self.dur,self.pitch]); print('native',name,'duration',self.dur.speaker,'pitch',self.pitch.speaker,flush=True)
     def synth(self,syllables,ph,steps=20):
         # Natural score phrases, with an explicit half-second pre-roll. Align vowel onset to notation;
         # initial consonants from next syllable are budgeted in preceding group, not inserted on beat.
         fps=self.fps; first=round(syllables[0]['start']*fps); last=round(syllables[-1]['end']*fps); pad=round(.5*fps); start=first-pad; end=last+pad
+        assert steps==20, 'Unapproved diffusion steps'
+        for s in syllables:
+            for token in ph[s['word'].lower()]:
+                assert all(token in m.ph or 'en/'+token in m.ph for m in (self.v,self.dur,self.pitch)), 'Unsupported native phone'
+                assert not self.variance.names or token in self.variance.ph or 'en/'+token in self.variance.ph, 'Unsupported native variance phone'
         group=[] # [start frame, phones, midi]; next start supplies the group grid
         midi=syllables[0]['notes'][0]['pitch']; group.append([start,['SP'],midi]);
         timeline=[]; cursor=start
         for s in syllables:
-            a=round(s['start']*fps); b=round(s['end']*fps); p=ph[s['word'].lower()]; m=s['notes'][0]['pitch']; vs=[i for i,t in enumerate(p) if t in VOW or (t=='m' and s['word'].lower()=='mm')]; assert vs
-            iv=vs[0]
+            a=round(s['start']*fps); b=round(s['end']*fps); p=ph[s['word'].lower()]; m=s['notes'][0]['pitch']; vs=[i for i,t in enumerate(p) if t in VOW or (t=='m' and p==['m'])]; assert vs
+            iv=s['nucleus']; assert iv==vs[0], 'Reviewed nucleus disagrees with native timing'
             # Current group's consonants anticipate next note; if the score has a rest, introduce a proper pause.
             if cursor>start and a>cursor: group.append([cursor,['SP'],m]);
             group[-1][1]+=p[:iv]; group.append([a,p[iv:],m]);
@@ -106,7 +115,9 @@ class D3:
         f0=(440*2**((final-69)/12)).astype(np.float32)
         ph_frames=np.repeat(np.array(raw),durations); f0[ph_frames=='SP']=0
         phones=[p if p in self.v.ph else 'en/'+p for p in raw]; assert all(p in self.v.ph for p in phones); langs=[self.v.langs.get('en',0) if p!='SP' else 0 for p in raw]
-        controls,variance_report=self.variance.synth(phones,durations,f0,steps=steps); audio=self.v.synth(phones,durations,f0,langs,steps=steps,controls=controls); assert np.isfinite(audio).all()
+        controls,variance_report=self.variance.synth(phones,durations,f0,steps=steps)
+        assert set(controls)==set(self.variance.names) and all(np.asarray(x).shape==(1,n) and np.isfinite(x).all() for x in controls.values()), 'Invalid native acoustic controls; no zero fallback'
+        audio=self.v.synth(phones,durations,f0,langs,steps=steps,controls=controls); assert np.isfinite(audio).all()
         # Smooth only outer pre/post-roll boundaries, never chop a sung note/consonant at its written end.
         fade=min(round(.02*self.v.sr),len(audio)//2); audio[:fade]*=np.linspace(0,1,fade);audio[-fade:]*=np.linspace(1,0,fade)
         report={**variance_report,'start_frame':start,'end_frame':end,'native_pitch_std_semitones':float(np.std(native-target)),'d3_pitch_std_semitones':float(np.std(final-target)),'duration_predictor_calls':1,'pitch_predictor_calls':1,'phonemes':len(raw),'frames':n,'peak':float(np.max(np.abs(audio)))}

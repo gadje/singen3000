@@ -109,7 +109,7 @@ def smoke(tmp):
     with (ROOT/"runtime"/"queue.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         run([sys.executable,"-I",str(APP/"render_job.py"),str(ROOT/"runtime"),str(tmp/"job.json"),str(audio)],
-            300,pass_fds=(lock.fileno(),))
+            900,pass_fds=(lock.fileno(),))
     report=read_json(audio/"report.json")
     need(len(report["parts"])==5 and sum(p["checked_sustained_runs"] for p in report["parts"])==10,
          "Actual pitch QA did not cover all ten notes")

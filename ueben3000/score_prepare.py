@@ -121,21 +121,6 @@ def frame(q,bpm): return round(F(q)*60*RATE/(bpm*HOP))
 def seconds(q,bpm): return float(F(q)*60/bpm)
 
 
-def allocate(frames,pron):
-    phones=pron['phonemes']; n=len(phones); nucleus=pron['nucleus']
-    need(type(nucleus) is int and 0<=nucleus<n and frames>=n,'Nucleus or note too short for phonemes')
-    explicit=pron.get('durations_frames')
-    if explicit is not None:
-        need(isinstance(explicit,list) and len(explicit)==n and all(type(x) is int and x>0 for x in explicit) and sum(explicit)==frames,'Explicit phoneme durations must fill note')
-        return explicit
-    # Initial deterministic suggestion: ~81 ms onset/coda per phone capped by note length.
-    result=[1]*n; extra=frames-n
-    for i in [*range(nucleus),*range(nucleus+1,n)]:
-        allot=min(6,extra//max(1,n-1)); result[i]+=allot; extra-=allot
-    result[nucleus]+=extra
-    return result
-
-
 def compile_review(source,musicxml,review,models):
     need(review.get('format')=='ueben-reviewed-score-1','Wrong reviewed score format')
     need(review.get('source_sha256')==digest(source) and review.get('musicxml_sha256')==digest(musicxml),'Source or transcription changed since draft')
@@ -152,33 +137,37 @@ def compile_review(source,musicxml,review,models):
     for vi,p in enumerate(parsed['parts']):
         voice=MANIFEST['assignments'][p['part']]
         if voice not in inv: inv[voice]=inventory(models,voice)
-        available,langs=inv[voice]; phrases=[]; current=None; end=None
+        available,langs=inv[voice]; syllables=[]; prior=None; prior_id=None; end=None
         for n in p['notes']:
             q=F(n['q_start']); duration=F(n['q_duration']); st=frame(q,bpm); en=frame(q+duration,bpm); nf=en-st
             need(1<=nf<=job_format.MAX_PHRASE,'Note duration outside model phrase limit; resolve in notation')
-            pron=pronunciations[n['id']]; phones=pron.get('phonemes')
-            need(pron.get('confirmed') is True and isinstance(phones,list) and phones and all(isinstance(x,str) and x in available and x not in ('SP','AP','sp','ap') for x in phones),f'{n["id"]}: missing confirmed model pronunciation')
-            # Per-token overrides allow mixed-language phrases; otherwise use an explicit language.
-            if langs:
-                language=pron.get('language'); token_languages=pron.get('token_languages')
-                if token_languages is None: token_languages=[language]*len(phones)
-                need(isinstance(token_languages,list) and len(token_languages)==len(phones) and all(isinstance(l,str) and l in langs for l in token_languages),f'{n["id"]}: explicit model language mapping required')
-                language_ids=[langs[l] for l in token_languages]
-            else: language_ids=None
-            durations=allocate(nf,pron)
-            if current is None or st!=end or sum(current['durations'])+nf>job_format.MAX_PHRASE:
-                current={'start_frame':st,'phonemes':[],'durations':[],'f0_runs':[],'language_ids':[] if langs else None}; phrases.append(current)
-            hz=440*2**((n['midi']-69)/12)
-            current['phonemes'].extend(phones); current['durations'].extend(durations); current['f0_runs'].append([nf,hz])
-            if langs: current['language_ids'].extend(language_ids)
+            pron=pronunciations[n['id']]
+            need(isinstance(pron,dict) and pron.get('confirmed') is True,f'{n["id"]}: missing confirmed model pronunciation')
+            # An explicitly reviewed continuation extends the same vowel across a
+            # melisma. Never duplicate a lyric or infer a missing syllable.
+            if pron.get('continuation_of') is not None:
+                need(prior is not None and pron['continuation_of']==prior_id and st==end
+                     and not pron.get('phonemes') and 'durations_frames' not in pron,
+                     f'{n["id"]}: invalid reviewed syllable continuation')
+            else:
+                phones=pron.get('phonemes')
+                need(isinstance(phones,list) and phones and all(isinstance(x,str) and x in available and x not in ('SP','AP','sp','ap') for x in phones),f'{n["id"]}: missing confirmed model pronunciation')
+                token_languages=pron.get('token_languages',['en']*len(phones))
+                need(pron.get('language')=='en' and (not langs or 'en' in langs) and
+                     isinstance(token_languages,list) and len(token_languages)==len(phones) and all(v=='en' for v in token_languages),
+                     f'{n["id"]}: native English language review required')
+                need('durations_frames' not in pron,f'{n["id"]}: fixed phoneme durations are not native timing; review without them')
+                prior={'phonemes':[p.removeprefix('en/') for p in phones],'nucleus':pron.get('nucleus'),'language':'en','notes':[]}
+                syllables.append(prior); prior_id=n['id']
+            prior['notes'].append({'start_frame':st,'end_frame':en,'midi':n['midi'],**({'gain':pron['gain']} if 'gain' in pron else {})})
             end=en
             music.append([seconds(q,bpm),seconds(duration,bpm),vi,[n['midi']]])
-        parts.append({'part':p['part'],'phrases':phrases})
+        parts.append({'part':p['part'],'syllables':syllables})
     metadata={'format':'Singen3000-1','sha256':review['source_sha256'],'title':parsed['title'],'composer':parsed['composer'],'bpm':bpm,'voices':[p['label'] for p in parsed['parts']],
               'starts':starts,'printedBars':parsed['printed_bars'],'music':sorted(music,key=lambda n:(n[0],n[2])),'marks':marks}
-    job={'schema_version':1,'title':parsed['title'],'source_sha256':review['source_sha256'],'musicxml_sha256':review['musicxml_sha256'],'review_sha256':data_sha(review),'player_metadata_sha256':data_sha(metadata),
-         'score_verified':True,'render_permission_confirmed':True,'reviewed_by':review['reviewed_by'],'sample_rate':RATE,'hop_size':HOP,'frames_total':total,'context_padding_frames':18,'parts':parts}
-    job_format.validate(job)
+    job={'schema_version':2,'synthesis_profile':job_format.PROFILE,'title':parsed['title'],'source_sha256':review['source_sha256'],'musicxml_sha256':review['musicxml_sha256'],'review_sha256':data_sha(review),'player_metadata_sha256':data_sha(metadata),
+         'score_verified':True,'render_permission_confirmed':True,'reviewed_by':review['reviewed_by'],'sample_rate':RATE,'hop_size':HOP,'frames_total':total,'bar_frames':[frame(q,bpm) for q in parsed['bar_starts_q']],'parts':parts}
+    job_format.require_native(job)
     return job,metadata
 
 

@@ -15,16 +15,16 @@ import uuid
 import wave
 import hashlib
 
-from job_format import canonical, job_id
+from job_format import canonical, job_id, require_native, note_grid, PROFILE
 
 ROOT = Path(__file__).resolve().parent
-RUNTIME_FILES = ('renderer.py', 'restore.py', 'verify.py', 'preferences.json', 'runtime-manifest.json', 'requirements.txt')
+RUNTIME_FILES = ('renderer.py', 'restore.py', 'verify.py', 'preferences.json', 'runtime-manifest.json', 'requirements.txt','d3_native.py','native_variance.py','native_integrity.py','rest_cleanup.py','synthesis-quality.json')
 MAX_INPUT_BYTES = 16 * 1024 * 1024
 
 
 @contextlib.contextmanager
 def exclusive(path):
-    with path.open('a') as lock:
+    with os.fdopen(os.open(path,os.O_WRONLY|os.O_CREAT|os.O_APPEND|os.O_NOFOLLOW,0o600),'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield lock
 
@@ -47,9 +47,11 @@ def connect(root):
 def install_scripts(root):
     runtime = root / 'runtime'
     runtime.mkdir(exist_ok=True, mode=0o700)
+    if runtime.is_symlink(): raise RuntimeError('Unsafe runtime symlink')
     for name in RUNTIME_FILES:
         dst = runtime / name
         src = ROOT / 'runtime' / name
+        if dst.is_symlink(): raise RuntimeError(f'Unsafe runtime file: {name}')
         if dst.exists():
             if not dst.is_file() or dst.read_bytes() != src.read_bytes():
                 raise RuntimeError(f'Runtime code mismatch: {name}; use a fresh runtime or explicitly migrate it')
@@ -58,13 +60,28 @@ def install_scripts(root):
     return runtime
 
 
-def verify_runtime(runtime):
+def verify_runtime(runtime, owner=None):
     if not (runtime / 'models').is_dir():
         raise RuntimeError('Models missing: initialise with the exact authorised archives first')
-    subprocess.run([sys.executable, '-I', str(runtime / 'verify.py')], check=True, timeout=1800)
+    subprocess.run([sys.executable, '-I', str(runtime / 'verify.py')], check=True, timeout=1800, pass_fds=() if owner is None else (owner.fileno(),))
 
+
+def verify_native_runtime(runtime,owner):
+    """Run all five native speaker probes on the installed persistent volume."""
+    with tempfile.TemporaryDirectory(prefix='.native-probe-',dir=runtime.parent) as tmp:
+        tmp=Path(tmp); payload=tmp/'probe.json';output=tmp/'audio';output.mkdir()
+        with payload.open('w') as stream:
+            subprocess.run([sys.executable,str(ROOT/'smoke_job.py')],stdout=stream,check=True,timeout=30)
+        with exclusive(runtime/'queue.lock') as lock:
+            subprocess.run([sys.executable,'-I',str(ROOT/'render_job.py'),str(runtime),str(payload),str(output)],
+                           check=True,timeout=1800,pass_fds=(lock.fileno(),owner.fileno()))
+        job=json.loads(payload.read_text()); report=check_output(output,job,job_id(job))
+        if len(report['parts'])!=5 or sum(p['checked_sustained_runs'] for p in report['parts'])!=10:
+            raise RuntimeError('Native five-speaker probe did not verify all ten notes')
+        if len({p['sha256'] for p in report['parts']})!=5:raise RuntimeError('Native speaker probe outputs were not distinct')
 
 def enqueue(db, job):
+    require_native(job)
     payload = canonical(job)
     ident = job_id(job)
     now = time.time()
@@ -107,7 +124,11 @@ def change_state(db, ident, old, new):
 
 
 def check_output(output, job, ident):
+    require_native(job)
     report = json.loads((output / 'report.json').read_text())
+    if report.get('schema_version')!=2 or report.get('synthesis_profile')!=PROFILE or not report.get('native_model_fingerprints'):
+        raise ValueError('Missing approved native render and model fingerprint report')
+    profile=json.loads((ROOT/'runtime/synthesis-quality.json').read_text())
     samples = job['frames_total'] * job['hop_size']
     expected = [p['part'] for p in job['parts']]
     manifest = json.loads((ROOT / 'runtime' / 'runtime-manifest.json').read_text())
@@ -119,10 +140,17 @@ def check_output(output, job, ident):
         part = p['part']
         if p['file'] != f'{part}.wav' or p['voice'] != assignments[part] or p.get('version') != versions[assignments[part]] or p['samples'] != samples:
             raise ValueError('Wrong voice or output filename')
-        if job.get('review_sha256'):
-            runs = [r for source in job['parts'] if source['part'] == part for phrase in source['phrases'] for r in phrase['f0_runs'] if r[1] > 0]
-            if p.get('checked_sustained_runs') != sum(r[0] >= 24 for r in runs) or p.get('short_runs_requiring_review') != sum(r[0] < 24 for r in runs):
-                raise ValueError('Sustained-note QA report incomplete')
+        notes=note_grid(next(source for source in job['parts'] if source['part']==part))
+        durations=[n['end_frame']-n['start_frame'] for n in notes]
+        if p.get('checked_sustained_runs')!=sum(n>=24 for n in durations) or p.get('short_runs_requiring_review')!=sum(n<24 for n in durations):
+            raise ValueError('Sustained-note QA report incomplete')
+        expected=set(profile['variance']['model_parameters'][p['voice']])
+        if not p.get('score_aware_rest_cleanup') or not p.get('native') or not p.get('native_duration_model_speaker') or not p.get('native_pitch_model_speaker'):
+            raise ValueError('Missing approved native predictor/rest report')
+        if bool(p.get('variance_file_sha256')) != bool(expected):raise ValueError('Variance fingerprints missing or unexpected')
+        for q in p['native']:
+            if q.get('duration_predictor_calls')!=1 or q.get('pitch_predictor_calls')!=1 or q.get('variance_predictor_calls')!=(1 if expected else 0) or set(q.get('variance_parameters',[]))!=expected:
+                raise ValueError('Incorrect native prediction report')
         path = output / p['file']
         with path.open('rb') as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() != p['sha256']:
@@ -133,7 +161,7 @@ def check_output(output, job, ident):
     return report
 
 
-def render(root, runtime, db, row):
+def render(root, runtime, db, row, owner):
     ident = row['id']
     attempt = f"{ident}-{row['attempt']+1}-{uuid.uuid4().hex[:8]}"
     outputs = root / 'outputs'
@@ -148,7 +176,7 @@ def render(root, runtime, db, row):
             (stage / 'input.json').write_bytes(row['payload'])
             (stage / 'audio').mkdir()
             with exclusive(runtime / 'queue.lock') as lock, log.open('w') as stream:
-                subprocess.run([sys.executable, '-I', str(ROOT / 'render_job.py'), str(runtime), str(stage / 'input.json'), str(stage / 'audio')], check=True, timeout=3600, stdout=stream, stderr=subprocess.STDOUT, pass_fds=(lock.fileno(),))
+                subprocess.run([sys.executable, '-I', str(ROOT / 'render_job.py'), str(runtime), str(stage / 'input.json'), str(stage / 'audio')], check=True, timeout=3600, stdout=stream, stderr=subprocess.STDOUT, pass_fds=(lock.fileno(),owner.fileno()))
             check_output(stage / 'audio', json.loads(row['payload']), ident)
             destination = outputs / attempt
             (stage / 'audio').rename(destination)
@@ -162,22 +190,23 @@ def render(root, runtime, db, row):
 
 
 def run(root, db, limit):
-    with exclusive(root / 'worker.lock'):
-        # Only the single lock holder can reconcile previous interrupted runs.
-        with db:
-            db.execute("UPDATE jobs SET state='Failed',error='Interrupted render; explicit retry required',updated=? WHERE state='Rendering'", (time.time(),))
+    with exclusive(root / 'worker.lock') as owner:
+        runtime=root/'runtime'; runtime.mkdir(exist_ok=True,mode=0o700)
+        if runtime.is_symlink():raise RuntimeError('Unsafe runtime symlink')
+        with exclusive(runtime/'queue.lock'):
+            runtime=install_scripts(root)
+            with db:
+                db.execute("UPDATE jobs SET state='Failed',error='Interrupted render; explicit retry required',updated=? WHERE state='Rendering'", (time.time(),))
         if not db.execute("SELECT id FROM jobs WHERE state='Queued' LIMIT 1").fetchone():
             print('Queue empty')
             return True
-        runtime = install_scripts(root)
-        verify_runtime(runtime)  # fresh five-voice probes, prior to claiming any job
-        ok = True
+        verify_runtime(runtime,owner)
+        verify_native_runtime(runtime,owner)
+        ok=True
         for _ in range(limit):
-            row = claim(db)
-            if row is None:
-                break
-            if not render(root, runtime, db, row):
-                ok = False
+            row=claim(db)
+            if row is None:break
+            if not render(root,runtime,db,row,owner):ok=False
         return ok
 
 
@@ -191,6 +220,7 @@ def main():
     init = sub.add_parser('init')
     init.add_argument('--archives', type=Path, required=True)
     sub.add_parser('verify')
+    sub.add_parser('verify-native')
     en = sub.add_parser('enqueue')
     en.add_argument('input', type=Path)
     sub.add_parser('list')
@@ -203,12 +233,15 @@ def main():
     root = args.data.resolve()
     with contextlib.closing(connect(root)) as db:
         if args.command == 'init':
-            with exclusive(root / 'worker.lock'):
+            with exclusive(root / 'worker.lock') as owner:
                 runtime = install_scripts(root)
-                subprocess.run([sys.executable, '-I', str(runtime / 'restore.py'), str(args.archives.resolve())], check=True, timeout=3600)
+                subprocess.run([sys.executable, '-I', str(runtime / 'restore.py'), str(args.archives.resolve())], check=True, timeout=3600, pass_fds=(owner.fileno(),))
         elif args.command == 'verify':
-            with exclusive(root / 'worker.lock'):
-                verify_runtime(install_scripts(root))
+            with exclusive(root / 'worker.lock') as owner:
+                verify_runtime(install_scripts(root),owner)
+        elif args.command == 'verify-native':
+            with exclusive(root/'worker.lock') as owner:
+                runtime=install_scripts(root);verify_runtime(runtime,owner);verify_native_runtime(runtime,owner)
         elif args.command == 'enqueue':
             if args.input.stat().st_size > MAX_INPUT_BYTES:
                 raise ValueError('Input exceeds 16 MiB')

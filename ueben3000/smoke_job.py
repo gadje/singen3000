@@ -1,12 +1,8 @@
-"""Generate an original two-note technical test, not a choir score."""
-import hashlib
-import json
-from pathlib import Path
-
-manifest = json.loads((Path(__file__).parent / 'runtime/runtime-manifest.json').read_text())
-parts = []
-for part, voice_name, lang in [('S1','Shisakune Symphonic',1), ('S2','Shisakune Smooth',1), ('A2','TIGER Disco',None), ('T','Kiiro Soft',1), ('B','Alex Floarea Awaken',5)]:
-    v = next(x for x in manifest['voices'] if x['voice'] == voice_name)
-    hz = v['expected_hz']
-    parts.append({'part':part,'phrases':[{'start_frame':0,'phonemes':v['phonemes'],'durations':[18,7,78,7,78,18], 'f0_runs':[[18,0],[85,hz[0]],[85,hz[1]],[18,0]],'language_ids':None if lang is None else [0,lang,lang,lang,lang,0]}]})
-print(json.dumps({'schema_version':1,'title':'Synthetic two-note la-la smoke test','source_sha256':hashlib.sha256(b'original synthetic probe').hexdigest(),'score_verified':True,'render_permission_confirmed':True,'reviewed_by':'synthetic technical test','sample_rate':44100,'hop_size':512,'frames_total':206,'parts':parts},indent=2))
+"""Original two-note, five-voice technical native test (no score source)."""
+import hashlib,json
+from job_format import PROFILE,require_native
+parts=[]
+for part,midis in [('S1',(62,64)),('S2',(62,64)),('A2',(62,64)),('T',(50,52)),('B',(50,52))]:
+    parts.append({'part':part,'syllables':[{'phonemes':['l','aa'],'nucleus':1,'language':'en','notes':[{'start_frame':i*86+18,'end_frame':(i+1)*86+18,'midi':m}]} for i,m in enumerate(midis)]})
+job={'schema_version':2,'synthesis_profile':PROFILE,'title':'Synthetic two-note la-la smoke test','source_sha256':hashlib.sha256(b'original synthetic native probe').hexdigest(),'score_verified':True,'render_permission_confirmed':True,'reviewed_by':'synthetic technical test','sample_rate':44100,'hop_size':512,'frames_total':208,'bar_frames':[0,104,208],'parts':parts}
+print(json.dumps(require_native(job),indent=2))

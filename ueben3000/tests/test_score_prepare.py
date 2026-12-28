@@ -72,7 +72,7 @@ class Prepare(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'confirmed'):prep.compile_review(self.path,self.path,d,self.root)
             for v in d['pronunciations'].values():v['confirmed']=True
             job,meta=prep.compile_review(self.path,self.path,d,self.root)
-            self.assertEqual(job['player_metadata_sha256'],prep.data_sha(meta));self.assertEqual(job['frames_total'],172);self.assertEqual(job['context_padding_frames'],18);self.assertEqual(len(job_format.job_id(job)),64)
+            self.assertEqual(job['player_metadata_sha256'],prep.data_sha(meta));self.assertEqual(job['frames_total'],172);self.assertEqual(job['bar_frames'],[0,172]);self.assertEqual(job['schema_version'],2);self.assertEqual(job['parts'][0]['syllables'][0]['phonemes'],['l','aa']);self.assertEqual(len(job_format.job_id(job)),64)
             d['score']['parts'][0]['notes'][0]['midi']=99
             with self.assertRaisesRegex(ValueError,'differ'):prep.compile_review(self.path,self.path,d,self.root)
     def test_changed_source(self):

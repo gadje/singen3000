@@ -1,4 +1,4 @@
-"""Offline child: render reviewed model-ready phrases using the legacy engine."""
+"""Offline child: render only reviewed native syllables with the approved profile."""
 import hashlib
 import importlib.util
 import json
@@ -44,50 +44,56 @@ def main(runtime, input_path, output):
     os.umask(0o077)
     # Python -I excludes the source directory; load both trusted files explicitly.
     validation = load('job_format', Path(__file__).with_name('job_format.py'))
-    job = validation.validate(json.loads(input_path.read_text()))
-    renderer = load('legacy_renderer', runtime / 'renderer.py')  # installs seccomp before ONNX import
+    job = validation.require_native(json.loads(input_path.read_text()))
+    # Python -I excludes project modules; only the trusted code directory and
+    # installed runtime, never the job's folder, are introduced to sys.path.
+    sys.path[:0] = [str(runtime), str(Path(__file__).resolve().parent)]
+    from native_integrity import verify
+    fingerprints = verify(runtime)
+    from d3_native import D3, r as renderer  # installs seccomp before ONNX import
+    from rest_cleanup import rest_envelope
+    from native_render import render_part
     import numpy as np
     from scipy.io.wavfile import write
     import gc
-    total = job['frames_total'] * job['hop_size']
-    report = {'schema_version': 1, 'job_id': validation.job_id(job), 'sample_rate': job['sample_rate'], 'samples_per_part': total, 'parts': []}
+    total=job['frames_total']*job['hop_size']
+    report={'schema_version':2,'synthesis_profile':validation.PROFILE,
+            'job_id':validation.job_id(job),'sample_rate':job['sample_rate'],
+            'samples_per_part':total,'native_model_fingerprints':fingerprints,'parts':[]}
+    bars=[frame*job['hop_size']/job['sample_rate'] for frame in job['bar_frames']]
+    profile=json.loads((runtime/'synthesis-quality.json').read_text())
+    if profile.get('profile_id')!=validation.PROFILE:raise ValueError('Native quality profile mismatch')
     for part in job['parts']:
-        name = part['part']
-        voice_name = renderer.ASSIGNMENTS[name]
-        v = renderer.Voice(voice_name)
-        if (v.sr, v.hop) != (job['sample_rate'], job['hop_size']):
-            raise ValueError('Voice sample rate/hop does not match timeline')
-        stem = np.zeros(total, np.float32)
-        checked_runs=0; short_runs=0
-        for phrase in part['phrases']:
-            f0 = np.repeat(np.array([r[1] for r in phrase['f0_runs']], dtype=np.float32), [r[0] for r in phrase['f0_runs']])
-            pad=job.get('context_padding_frames',0)
-            if pad:
-                if 'SP' not in v.ph: raise ValueError('Model has no verified SP context token')
-                langs=phrase.get('language_ids')
-                padded=v.synth(['SP',*phrase['phonemes'],'SP'],[pad,*phrase['durations'],pad],np.pad(f0,pad),None if langs is None else [0,*langs,0])
-                audio=padded[pad*v.hop:(pad+len(f0))*v.hop]
-            else:
-                audio = v.synth(phrase['phonemes'], phrase['durations'], f0, phrase.get('language_ids'))
-            if not np.isfinite(audio).all() or float(np.max(np.abs(audio))) <= 0.0001:
-                raise ValueError(f'{name}: invalid or silent phrase')
-            checked,short=check_voiced_runs(audio,phrase['f0_runs'],v.sr,v.hop,name)
-            checked_runs+=checked; short_runs+=short
-            start = phrase['start_frame'] * v.hop
-            stem[start:start+len(audio)] = audio
-        peak = float(np.max(np.abs(stem)))
-        if not 0.0001 < peak < 5:
-            raise ValueError(f'{name}: invalid peak')
-        gain = min(1., .98 / peak)
-        path = output / f'{name}.wav'
-        write(path, v.sr, np.rint(stem * gain * 32767).astype(np.int16))
-        with path.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-        report['parts'].append({'part': name, 'voice': voice_name, 'version': v.version, 'file': path.name, 'samples': total, 'peak_before_gain': peak, 'gain': gain, 'sha256': digest, 'checked_sustained_runs': checked_runs, 'short_runs_requiring_review': short_runs})
-        print(f'{name}: {voice_name}, {total} samples', flush=True)
-        del stem, v, audio, f0
+        name=part['part']; voice_name=renderer.ASSIGNMENTS[name]
+        model=D3(voice_name); v=model.v
+        if (v.sr,v.hop)!=(job['sample_rate'],job['hop_size']): raise ValueError('Voice sample rate/hop does not match timeline')
+        expected=profile['variance']['model_parameters'][voice_name]
+        if set(model.variance.names)!=set(expected):raise ValueError('Wrong native model controls')
+        stem,qa,peak,gain,level=render_part(model,part,total,bars,rest_envelope)
+        if not qa: raise ValueError('No native predictions recorded')
+        for q in qa:
+            if q.get('duration_predictor_calls')!=1 or q.get('pitch_predictor_calls')!=1:
+                raise ValueError('Missing native duration/pitch prediction')
+            if q.get('variance_predictor_calls')!=(1 if expected else 0) or set(q.get('variance_parameters',[]))!=set(expected):
+                raise ValueError('Missing native variance prediction')
+        checked=short=0
+        for note in validation.note_grid(part):
+            a,b=note['start_frame'],note['end_frame']
+            freq=440*2**((note['midi']-69)/12)
+            c,n=check_voiced_runs(stem[a*v.hop:b*v.hop],[[b-a,freq]],v.sr,v.hop,name)
+            checked+=c;short+=n
+        path=output/f'{name}.wav'
+        write(path,v.sr,np.rint(stem*32767).astype(np.int16))
+        with path.open('rb') as stream:digest=hashlib.file_digest(stream,'sha256').hexdigest()
+        report['parts'].append({'part':name,'voice':voice_name,'version':v.version,'file':path.name,'samples':total,
+           'peak_before_gain':peak,'gain':gain,'pre_gain_median_rms':level,'sha256':digest,
+           'checked_sustained_runs':checked,'short_runs_requiring_review':short,
+           'native_duration_model_speaker':model.dur.speaker,'native_pitch_model_speaker':model.pitch.speaker,
+           'variance_file_sha256':model.variance.files,'score_aware_rest_cleanup':True,'native':qa})
+        print(f'{name}: {voice_name}, {total} samples, {checked} sustained notes, {short} review-only short notes',flush=True)
+        del stem,model,v
         gc.collect()
-    (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    (output/'report.json').write_text(json.dumps(report,indent=2,allow_nan=False)+'\n')
 
 
 if __name__ == '__main__':

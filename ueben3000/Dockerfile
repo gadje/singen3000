@@ -7,7 +7,7 @@ WORKDIR /app
 COPY runtime/requirements.txt runtime/requirements.txt
 RUN pip install --no-cache-dir -r runtime/requirements.txt
 COPY runtime/ runtime/
-COPY worker.py job_format.py render_job.py dashboard.py smoke_job.py score_xml.py score_prepare.py package_player.py validate_player.mjs ./
+COPY worker.py job_format.py render_job.py native_render.py dashboard.py smoke_job.py score_xml.py score_prepare.py package_player.py validate_player.mjs ./
 COPY site-source/package.json site-source/package.json
 COPY site-source/worker/pieces.js site-source/worker/queue.js site-source/worker/
 USER renderer

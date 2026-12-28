@@ -28,7 +28,8 @@ python3.12 -m venv .venv
 pip install -r runtime/requirements.txt
 umask 077
 export UEBEN_DATA=/absolute/path/to/private-render-data
-python worker.py init --archives /absolute/path/to/private-archives
+python worker.py init --archives "$UEBEN_DATA/archives"
+python worker.py verify-native
 ```
 
 The archive directory must contain the reviewed exact packages named `shisa.zip`, `kiiro.zip`, `alex.zip`, and the inner `TIGER_DS_v106.zip`. `init` verifies the archive digests, extracts into a fresh private runtime and runs actual synthesis probes. It refuses to overwrite an existing models directory. `verify` reruns the fingerprints and all five speaker probes. Never edit the installed source or model files in place; a future upgrade needs a versioned migration.
@@ -56,7 +57,7 @@ python worker.py retry JOB_ID
 python worker.py approve JOB_ID
 ```
 
-`enqueue` takes **reviewed model-ready phrases**, not a PDF, MusicXML file or the original Site's player JSON. The new [score workflow](SCORE_WORKFLOW.md) generates these from reviewed MusicXML; [job format](JOB_FORMAT.md) documents the lower-level contract. Queue and output data stay under `UEBEN_DATA`. Identical input is deduplicated; a second active revision for the same source hash is refused. A single worker holds an exclusive lock; `run` performs fresh model verification before taking up to two queued jobs, oldest first. Failed/interrupted jobs require explicit retry. Existing outputs are never overwritten by a retry. Approval does not grant distribution rights and does not publish. No cost-incurring perpetual worker or automation has been set up by this branch.
+`enqueue` takes **reviewed model-ready syllables with note grids**, not a PDF, MusicXML file or the original Site's player JSON. The new [score workflow](SCORE_WORKFLOW.md) generates these from reviewed MusicXML; [job format](JOB_FORMAT.md) documents the lower-level contract. Queue and output data stay under `UEBEN_DATA`. Identical input is deduplicated; a second active revision for the same source hash is refused. A single worker holds an exclusive lock; `run` performs fresh model verification before taking up to two queued jobs, oldest first. Failed/interrupted jobs require explicit retry. Existing outputs are never overwritten by a retry. Approval does not grant distribution rights and does not publish. No cost-incurring perpetual worker or automation has been set up by this branch.
 
 For a local read-only overview:
 
@@ -125,3 +126,29 @@ Owner requested two design directions based on the existing public Singen3000 ho
 Make a clearly identifiable, permanently accessible German Impressum, Datenschutzerklärung and image credits from the footer of every relevant page, including the practice room. The existing public listing identifies Singen3000 e.V., Vereinsregister Amtsgericht Charlottenburg, VR 41795. Confirm current official registered service address, all authorised representatives and the joint-representation rule directly from the current register or owner-confirmed association records, plus the official association contact address, applicable identification numbers (only if required) and any relevant editorial responsibility before publication. Verify applicable § 5 DDG and § 18 MStV, and write the privacy notice for the actual deployed services, international transfers where applicable, enquiry data and member login/uploads/hosting; do not copy a generic privacy notice or expose internal bank/tax data or private personal contact data. Keep legal text and photos in the chosen actual publishing source, not a duplicate production site. No live changes were requested before mockup selection and migration verification.
 
 **Selected direction (27 December 2026):** The owner chose concept A, the warm Berlin concert-poster layout: cream paper, dark forest/teal typography, mauve and yellow panels, original choir photograph and logo, concise navigation and a Practice Room action. Work on the short homepage copy and verified Verein/legal content together with the owner before any live publication. Keep the existing public site unchanged until explicit approval of the wording and final verified design. The existing public Pages site is confirmed at `https://gadje.github.io/singen3000/`; the planned Practice Room is its `/practiceroom/` subpath.
+
+
+## Native worker integration checkpoint (28 December 2026)
+
+The approved 27 December native-D3/variance pipeline is wired into the actual
+v2 job schema, reviewed MusicXML adapter, worker, offline child and report
+acceptance. Legacy fixed-pitch/fixed-consonant v1 inputs are blocked from
+enqueue, real rendering, approval and packaging; they remain parseable as
+historical records. Native English-model syllables require explicit phonemes,
+nucleus and contiguous note grids; non-English or unresolved syllable review
+fails closed. All loaded native duration, pitch and variance graph files are
+checked against the retained, SHA-locked source archives on the private volume,
+in addition to the prior acoustic/vocoder lock. The old renderer.py and its
+fingerprint remain unchanged and continue to install seccomp before ONNX import.
+The queue run preflight now tests all five native speaker configurations before
+claiming a real job, and inherits the actual worker and render lock in the
+child. Interrupted-row reconciliation checks the actual render lock before
+changing state. No additional downloads, new voicebanks, public music or paid
+GPT inference are needed.
+
+The local regression suite and mocked predictor tests exercise the real D3
+math and worker child/report routing; they are not real model inference or
+proof of sound quality. A private, real all-five-voice staging smoke on the
+existing volume remains a separate acceptance gate before the live scheduler
+can be switched. Keep that gate, reviewed-score and authorised publication
+checks intact; no production cutover yet.
