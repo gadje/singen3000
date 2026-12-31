@@ -19,19 +19,7 @@ jobs:
           persist-credentials: false
       - name: Test metadata classifier and persistent candidate queue
         run: python3 -m unittest discover -s ueben3000/tests -p 'test_drive*.py' -v
-      - name: Privately preview configured archive and isolated metadata state
+      - name: Read-only preview using stable folder and ownership config
         env:
           UEBEN_DRIVE_CONFIG: ${{ secrets.UEBEN_DRIVE_CONFIG }}
-        run: |
-          set -euo pipefail
-          python3 ueben3000/drive_intake.py --apply --data "$RUNNER_TEMP/drive-intake"
-          python3 - "$RUNNER_TEMP/drive-intake/drive-metadata.sqlite3" <<'PY'
-          import sqlite3,sys
-          db=sqlite3.connect(sys.argv[1])
-          total,active,verified=db.execute("SELECT COUNT(*),SUM(active),SUM(content_reviewed) FROM drive_candidates").fetchone()
-          assert not verified
-          print(f"Metadata-only state verified: {total} PDF candidates, {active or 0} provisionally active, no content checks or transcription.")
-          PY
-      - name: Remove isolated private metadata
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/drive-intake"
+        run: python3 ueben3000/drive_intake.py
