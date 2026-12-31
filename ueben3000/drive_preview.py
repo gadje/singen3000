@@ -7,6 +7,7 @@ are separate steps.
 """
 import argparse,json,os,re,ssl,urllib.request,urllib.error
 from pathlib import Path
+import unicodedata
 from collections import Counter,deque
 from datetime import datetime,timezone
 
@@ -79,6 +80,48 @@ def inventory(folder,fetcher=fetch):
             check(len(files)<=MAX_FILES,'Metadata file limit reached')
             if row['mime']==FOLDER:pending.append(ident)
     return list(files.values()),len(visited)
+def title_key(name):
+    value=unicodedata.normalize('NFKC',str(name)).casefold()
+    value=re.sub(r'\.(?:pdf|mscz)
+    check(owner_ids and all(OWNER_ID.fullmatch(i) for i in owner_ids),'Private verified owner IDs required')
+    h=history or {};prior={r['file_id']:r for r in h.get('archive',{}).get('eligible_candidates',[]) if 'file_id'in r}
+    published={r.get('source_drive_id'):r for r in h.get('published_refresh',[]) if r.get('source_drive_id')}
+    # Metadata cannot resolve different arrangements with the same title.
+    # Hold a newly encountered matching title, and do not silently merge it.
+    titles=Counter(title_key(r['filename']) for r in rows if r['mime']==PDF)
+    prior_titles={title_key(r.get('filename','')) for r in prior.values()}|{title_key(r.get('title','')) for r in h.get('published_refresh',[])}
+    out=[]
+    for row in rows:
+        rec=dict(row);rec['owner_match']=set(rec.pop('owner_ids'))==set(owner_ids)
+        rec['addition_proof']='unavailable (ownership metadata only)'
+        hist=prior.get(row['file_id']);rec['previously_seen']=hist is not None
+        if row['mime']==FOLDER:status='folder'
+        elif row['mime']!=PDF:status='supplement only' if row['mime']==MUSIC and rec['owner_match'] else 'not a PDF'
+        elif not rec['owner_match']:status='excluded: other or unknown owner'
+        elif row['file_id'] in published:status='hold: previously published exact file ID'
+        elif hist and 'published cohort' in (hist.get('queue_note') or ''):status='hold: previously published record'
+        elif hist and 'possible matching' in (hist.get('queue_note') or ''):status='hold: possible duplicate edition'
+        elif hist and 'non-score' in (hist.get('queue_note') or ''):status='hold: potential non-score'
+        elif not hist and (title_key(row['filename']) in prior_titles or titles[title_key(row['filename'])]>1):status='hold: possible duplicate title; verify edition'
+        elif owner_proxy:status='provisional eligible: owner proxy, content and rights not yet checked'
+        elif not hist:status='review: newly seen metadata; verify source/provenance'
+        else:status='review: owner proxy only; addition unverified'
+        rec['status']=status
+        out.append(rec)
+    return sorted(out,key=lambda r:(r['filename'].casefold(),r['file_id']))
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--history',type=Path);p.add_argument('--out',required=True,type=Path);p.add_argument('--owner-proxy',action='store_true');a=p.parse_args()
+    folder=os.environ.get('UEBEN_DRIVE_FOLDER_ID','');owners=set(os.environ.get('UEBEN_DRIVE_OWNER_IDS','').split(','));check(FILE_ID.fullmatch(folder),'Private Drive folder ID required')
+    h=json.loads(a.history.read_text()) if a.history else None
+    rows,count=inventory(folder);result=classify(rows,owners,h,a.owner_proxy)
+    report={'format':'ueben-drive-metadata-preview-1','checked_at':datetime.now(timezone.utc).isoformat(),'folders_scanned':count,'counts':dict(Counter(r['status'] for r in result)),'files':result,'score_bytes_downloaded':0,'queued':0,'note':'Public folder metadata only. No verified addition actor, no content SHA, no queue writes.'}
+    os.umask(0o077)
+    with a.out.open('x') as f:json.dump(report,f,indent=2,ensure_ascii=False)
+    print(json.dumps({k:v for k,v in report.items() if k!='files'},indent=2))
+if __name__=='__main__':main()
+,'',value)
+    return ' '.join(re.findall(r'\w+',value))
+
 def classify(rows,owner_ids,history=None,owner_proxy=False):
     check(owner_ids and all(OWNER_ID.fullmatch(i) for i in owner_ids),'Private verified owner IDs required')
     h=history or {};prior={r['file_id']:r for r in h.get('archive',{}).get('eligible_candidates',[]) if 'file_id'in r}
