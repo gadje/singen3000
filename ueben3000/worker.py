@@ -194,6 +194,44 @@ def render(root, runtime, db, row, owner):
         return False
 
 
+def repair(root,db,ident):
+    """Repair a retained Needs review candidate, atomically select only improvement."""
+    with exclusive(root/'worker.lock') as owner:
+        runtime=install_scripts(root)
+        row=db.execute("SELECT * FROM jobs WHERE id=? AND state='Needs review'",(ident,)).fetchone()
+        if row is None:raise ValueError('Expected retained candidate needing review')
+        source=(root/row['output']).resolve(strict=True)
+        if not source.is_relative_to(root/'outputs') or not source.is_dir():raise ValueError('Invalid retained output')
+        job=require_native(json.loads(row['payload']))
+        original=check_output(source,job,ident,allow_review_flags=True)
+        initial=sum(len(p['sustained_flags']) for p in original['parts'])
+        if not initial:return (0,0)
+        logdir=root/'logs';logdir.mkdir(exist_ok=True,mode=0o700)
+        attempt=ident+'-repair-'+uuid.uuid4().hex[:8]
+        with tempfile.TemporaryDirectory(prefix='.repair-',dir=root/'outputs') as staging:
+            stage=Path(staging);payload=stage/'input.json';payload.write_bytes(row['payload']);output=stage/'audio';output.mkdir()
+            with exclusive(runtime/'queue.lock') as lock,(logdir/(attempt+'.log')).open('w') as stream:
+                subprocess.run([sys.executable,'-I',str(ROOT/'repair_job.py'),str(runtime),str(payload),str(source),str(output)],
+                  check=True,timeout=3000,stdout=stream,stderr=subprocess.STDOUT,pass_fds=(lock.fileno(),owner.fileno()))
+            candidate=check_output(output,job,ident,allow_review_flags=True)
+            after=0
+            for old,new in zip(original['parts'],candidate['parts']):
+                a={x['note_index'] for x in old['sustained_flags']};b={x['note_index'] for x in new['sustained_flags']}
+                if not b<=a:raise ValueError('Repair introduced a new flag')
+                after+=len(b)
+                if a==b and old['sha256']!=new['sha256']:raise ValueError('Changed stem without reducing flags')
+            if after>=initial:return initial,initial
+            destination=root/'outputs'/attempt;output.rename(destination)
+            # Original remains on volume. Switch only if the exact original
+            # row still needs review. Approval/package remains a separate gate.
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                changed=db.execute("UPDATE jobs SET output=?,log=?,updated=? WHERE id=? AND state='Needs review' AND output=?",
+                    (str(destination.relative_to(root)),str((logdir/(attempt+'.log')).relative_to(root)),time.time(),ident,row['output']))
+                if changed.rowcount!=1:raise ValueError('Retained review row changed')
+        return initial,after
+
+
 def run(root, db, limit):
     with exclusive(root / 'worker.lock') as owner:
         runtime=root/'runtime'; runtime.mkdir(exist_ok=True,mode=0o700)
@@ -231,7 +269,7 @@ def main():
     sub.add_parser('list')
     process = sub.add_parser('run')
     process.add_argument('--limit', type=int, default=2, choices=(1, 2))
-    for verb in ('retry','approve'):
+    for verb in ('retry','approve','repair'):
         p = sub.add_parser(verb)
         p.add_argument('id')
     args = ap.parse_args()
@@ -258,14 +296,19 @@ def main():
             return 0 if run(root, db, args.limit) else 1
         elif args.command == 'retry':
             change_state(db, args.id, 'Failed', 'Queued')
+        elif args.command == 'repair':
+            before,after=repair(root,db,args.id)
+            print(f'Targeted repair: {before} -> {after} flags; Needs review')
         elif args.command == 'approve':
-            row = db.execute("SELECT * FROM jobs WHERE id=? AND state='Needs review'", (args.id,)).fetchone()
-            if row is None:
-                raise ValueError('Expected job needing review')
-            check_output(root / row['output'], json.loads(row['payload']), row['id'])
-            change_state(db, args.id, 'Needs review', 'Approved')
+            with exclusive(root/'worker.lock'):
+                row = db.execute("SELECT * FROM jobs WHERE id=? AND state='Needs review'", (args.id,)).fetchone()
+                if row is None:
+                    raise ValueError('Expected job needing review')
+                check_output(root / row['output'], json.loads(row['payload']), row['id'])
+                change_state(db, args.id, 'Needs review', 'Approved')
         return 0
 
 
 if __name__ == '__main__':
     sys.exit(main())
+
