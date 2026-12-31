@@ -194,3 +194,24 @@ validator and all seven isolated protected-publish tests. This is not a new
 render or a production publication. For larger scores or retaining the current
 96 kbps audio, separate authenticated audio objects are preferable; do not
 silently lower production quality merely to fit the monolithic upload limit.
+
+
+## Targeted phoneme-transition review (31 December 2026)
+
+The manual protected-site refresh confirmed that score-bound native inference
+can produce a complete candidate whose late consonant transitions trigger
+strict pitch checks. Preserve the initial candidate and raw flags. The review
+workflow should support narrowly targeted re-synthesis using the same locked
+voice, native duration and pitch graphs, full supported variance predictions,
+and unchanged D3 pitch restraint. Bound only excessive native consonant
+allocation for an explicitly reviewed affected syllable, retain every phone
+and the exact note grid, and splice in complete neighboring syllable context
+with a smooth matched-level crossfade and existing score-aware rest cleanup.
+Accept a candidate only when the full-stem independent checks improve without
+introducing any new flags; keep strict approval blocked until all unresolved
+flags are addressed. Reviewed non-English lyrics may be represented by an
+explicitly checked mapping to the supported English-model phoneme inventory;
+this is not automatic language support or permission to infer missing lyrics.
+This review workflow is a migration follow-up, not a change to the already
+approved native worker profile or the pending private Fly acceptance gate.
+No score, lyrics, rendered audio, private input, or report belongs in Git.
