@@ -8,6 +8,7 @@ import base64
 from decimal import Decimal
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from gpt_notation import SOL, ASTRA, validate_spec, sha
@@ -71,6 +72,25 @@ class OpenAIProvider:
         self.usage=[]
         self._request=request if request is not None else self._http
         self._journal=None
+        self._pipeline=None
+        self._pass_id=None
+
+    def bind_pipeline(self,ledger,claim):
+        # Production adapters must bind the trusted local private ledger and
+        # an exact fenced stage; existing offline/one-shot benchmarks retain
+        # their separate bounded journal.
+        if self.calls or self._pipeline is not None:
+            raise ProviderError("Cannot replace an active pipeline budget")
+        if claim.get("stage") not in {"layout","transcribe","verify"}:
+            raise ProviderError("Not a paid transcription stage")
+        self._pipeline=(ledger,claim["job"],claim["stage"],claim["token"])
+
+    def begin_pass(self,pass_id):
+        # Stable semantic pass identity, not an ephemeral retry UUID. The
+        # controller also hashes source, crop, prompt, schema and model.
+        if self._pipeline is None or self._pass_id is not None or not isinstance(pass_id,str) or not re.fullmatch(r"[a-zA-Z0-9:_-]{1,120}",pass_id):
+            raise ProviderError("Set one stable independent pass identity")
+        self._pass_id=pass_id
 
     def start_journal(self,path):
         from gpt_checkpoint import make_directory,write_event
@@ -147,6 +167,20 @@ class OpenAIProvider:
             ],
             "text":{"format":{"type":"json_schema","name":format_name,"schema":schema,"strict":True}},
         }
+        request_key=None
+        if self._pipeline is not None:
+            from pipeline import digest
+            if self._journal is None or self._pass_id is None:
+                raise ProviderError("Production calls require a durable journal and independent pass identity")
+            request_key=digest({"scope":spec,"prompt":prompt,"schema":schema,"format":format_name,
+                               "model":model,"pass":self._pass_id,"cap":self.max_output_tokens,
+                               "reasoning":common["reasoning"]})
+            self._pass_id=None
+            ledger,job,stage,token=self._pipeline
+            try:
+                ledger.api_preflight(job,stage,token,request_key,spec.get("source_sha256"))
+            except ValueError as exc:
+                raise ProviderError("Pipeline preflight blocked paid request") from exc
         # The count endpoint receives the same private input as generation.
         counted=self._request("/input_tokens",common)
         n=counted.get("input_tokens") if isinstance(counted,dict) else None
@@ -155,12 +189,26 @@ class OpenAIProvider:
         worst=(Decimal(n)*rate_in+Decimal(self.max_output_tokens)*rate_out)/MILLION
         if self.reserved+worst>self.limit:
             raise ProviderError("Next request exceeds remaining estimated USD budget")
+        if request_key is not None:
+            try:
+                ledger.reserve_api(job,stage,token,request_key,int(worst*MILLION))
+            except ValueError as exc:
+                raise ProviderError("Pipeline budget blocked paid request") from exc
         # Reserve worst-case cost BEFORE submitting; retain it if outcome unclear.
         self.reserved+=worst
         self.calls+=1
         self._record("reserved",{"model":model,"source_sha256":spec.get("source_sha256"),"crop_sha256":spec["crop_sha256"],"request_worst_case_usd":str(worst),"total_reserved_usd":str(self.reserved)})
         response=self._request("",{**common,"max_output_tokens":self.max_output_tokens,
                                       "store":False,"service_tier":"default"})
+        raw_sha=None
+        if request_key is not None:
+            # Persist the raw response and link it to the reservation before
+            # parsing or settling usage. An incomplete response is retained.
+            try:
+                raw_sha=ledger.put_artifact(json.dumps(response,sort_keys=True,separators=(",",":")).encode())
+                ledger.record_api_response(request_key,raw_sha)
+            except (TypeError,ValueError,OSError) as exc:
+                raise ProviderError("Failed to retain private response; no automatic retry") from exc
         if not isinstance(response,dict):
             raise ProviderError("Invalid API response")
         usage=response.get("usage")
@@ -170,6 +218,10 @@ class OpenAIProvider:
         if type(actual_in) is not int or type(actual_out) is not int or not 0<=actual_in<=n or not 0<=actual_out<=self.max_output_tokens:
             raise ProviderError("Unexpected API token use; stop and inspect billing")
         actual=(Decimal(actual_in)*rate_in+Decimal(actual_out)*rate_out)/MILLION
+        if request_key is not None:
+            try:ledger.settle_api(request_key,int(actual*MILLION),raw_sha)
+            except ValueError as exc:
+                raise ProviderError("Failed to reconcile pipeline usage; no automatic retry") from exc
         self.reserved+=actual-worst
         self.usage.append({"model":model,"input_tokens":actual_in,"output_tokens":actual_out,"estimated_usd":str(actual)})
         self._record("usage",{**self.usage[-1],"total_estimated_or_reserved_usd":str(self.reserved)})

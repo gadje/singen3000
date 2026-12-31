@@ -2,6 +2,8 @@
 
 This directory separates the expensive DiffSinger inference step from ChatGPT and from the public choir website. The **offline, private worker** renders explicitly reviewed phoneme/timing/pitch inputs. Phase 2 adds local Audiveris draft extraction, reviewed MusicXML preparation, an approved-render packager and a proposed protected Site integration. The worker does not fetch scores, infer missing score material, publish anything or run on a schedule. The publication client is a separate, explicit operator action, with an offline validation default; the proposed queued route has not been deployed. The existing website and publication workflow remain authoritative until a deliberate cutover.
 
+**Current agreed design:** see [End-to-end pipeline](PIPELINE.md) for the private durable controller, Dot-first review escalation, source-bound evidence and production acceptance gates. Earlier milestone descriptions below are historical. The new controller and provider-ledger binding have offline tests; no production cutover.
+
 ## What was recovered
 
 The existing Python 3.12 acoustic/vocoder engine and restoration/verification scripts are copied byte-for-byte from the 26 December 2026 runtime recovery. The lock includes model, config, embedding and archive fingerprints. The legacy acoustic renderer is not changed. Its inference subprocess sets seccomp restrictions before importing ONNX Runtime, disables telemetry, and requires explicit per-token language IDs when a voice supports languages. The original security posture and speaker assignments are retained.
