@@ -20,6 +20,14 @@ class Preview(unittest.TestCase):
   rows=parse(page([row('scorefile00001','A.pdf','application/pdf',FOLDER,list(OWN))]),FOLDER)
   out=classify(rows,OWN,{'published_refresh':[{'source_drive_id':'scorefile00001'}]},True)
   self.assertTrue(out[0]['status'].startswith('hold'))
+ def test_new_owned_candidate_and_duplicate_titles(self):
+  rows=parse(page([row('scorefile00001','New score.pdf','application/pdf',FOLDER,list(OWN)),row('scorefile00002','Old score.pdf','application/pdf',FOLDER,list(OWN))]),FOLDER)
+  hist={'archive':{'eligible_candidates':[{'file_id':'oldscore00001','filename':'Old score.pdf'}]}}
+  result={r['filename']:r['status'] for r in classify(rows,OWN,hist,True)}
+  self.assertTrue(result['New score.pdf'].startswith('provisional'))
+  self.assertTrue(result['Old score.pdf'].startswith('hold'))
+  review={r['filename']:r['status'] for r in classify(rows,OWN,hist,False)}
+  self.assertTrue(review['New score.pdf'].startswith('review'))
  def test_unknown_and_malformed_fail(self):
   with self.assertRaises(ValueError):parse('not metadata',FOLDER)
   with self.assertRaises(ValueError):parse(page([row('scorefile00001','A.pdf','application/pdf',OTHER,list(OWN))]),FOLDER)
