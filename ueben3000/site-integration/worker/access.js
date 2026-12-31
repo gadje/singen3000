@@ -1,5 +1,6 @@
 import {pieces} from './pieces.js'
 import {queuePublish} from './queue-publish.js'
+import {splitPublish} from './split-publish.js'
 import {ticket,queue} from './queue.js'
 const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0))
 const enc=new TextEncoder()
@@ -7,6 +8,7 @@ export async function gate(request,env,manifest,html){
  const path=new URL(request.url).pathname
  const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex'}
  const fail=status=>new Response(null,{status,headers})
+ if(path==='/render-publish')return splitPublish(request,env,headers)
  if(path==='/queue-publish')return queuePublish(request,env,headers)
  if(path==='/pieces')return pieces(request,env,headers)
  if(path==='/scores'||path==='/score-job')return queue(request,env,headers)
@@ -29,3 +31,4 @@ export async function gate(request,env,manifest,html){
  if(!Object.hasOwn(manifest.files,page))return fail(404)
  return new Response(html,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
 }
+

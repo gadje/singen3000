@@ -1,6 +1,7 @@
 import {valid} from './queue.js'
+import {streamSplitPlayer} from './split-storage.js'
 const max=22*1024*1024
-export function checkPiece(d){
+export function checkMetadata(d){
  const check=(ok,msg)=>{if(!ok)throw Error(msg)}
  const str=(s,n)=>typeof s==='string'&&s.trim().length>0&&s.length<=n&&!/[<>&"\x00-\x1f]/.test(s)
  const array=(a,n)=>Array.isArray(a)&&a.length>0&&a.length<=n
@@ -31,7 +32,11 @@ export function checkPiece(d){
   bars+=row[1].length-1
  }
  check(bars===count,'Score images and playback bars do not match.')
- check(array(d.audio,12)&&d.audio.length===d.voices.length&&d.audio.every(s=>base(s)&&/^(SUQz|\/\/)/.test(s)),'Include one MP3 for every part.')
+}
+export function checkPiece(d){
+ checkMetadata(d)
+ const base=s=>typeof s==='string'&&s.length>80&&s.length%4===0&&!/[^a-zA-Z0-9+/=]/.test(s)
+ if(!Array.isArray(d.audio)||d.audio.length!==d.voices.length||!d.audio.every(s=>base(s)&&/^(SUQz|\/\/)/.test(s)))throw Error('Include one MP3 for every part.')
 }
 export async function pieces(req,env,headers){
  const send=(data,status=200)=>Response.json(data,{headers,status})
@@ -43,13 +48,20 @@ export async function pieces(req,env,headers){
   if(!/^[a-f0-9]{64}$/.test(id))return send({},400)
   const obj=await bucket.get(prefix+id)
   if(!obj)return send({},404)
+  if(obj.customMetadata?.storage==='split-v1'){
+   if(!env.DB||!(await env.DB.prepare("SELECT id FROM score_queue WHERE id=? AND status='Published'").bind(id).first()))return send({},404)
+   return streamSplitPlayer(obj,bucket,id,headers)
+  }
   return new Response(obj.body,{headers:{...headers,'Content-Type':'application/json'}})
  }
  if(read){
   let page,items=[]
   do{
    page=await bucket.list({prefix,include:['customMetadata'],cursor:page?.cursor})
-   for(const obj of page.objects)items.push({id:obj.key.slice(prefix.length),...obj.customMetadata})
+   for(const obj of page.objects){const {storage,packageHash,...display}=obj.customMetadata||{};const ident=obj.key.slice(prefix.length)
+    if(storage==='split-v1'&&(!env.DB||!(await env.DB.prepare("SELECT id FROM score_queue WHERE id=? AND status='Published'").bind(ident).first())))continue
+    items.push({id:ident,...display})
+   }
   }while(page.truncated)
   return send(items)
  }
@@ -76,3 +88,4 @@ export async function pieces(req,env,headers){
  if(!result)return send({message:'This score is already in the library.'},409)
  return send({ok:true},201)
 }
+

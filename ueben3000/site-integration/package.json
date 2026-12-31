@@ -1,1 +1,8 @@
-{"private":true,"type":"module"}
+{
+  "name": "ueben-private-publish-tests",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "miniflare": "4.20260730.0"
+  }
+}
