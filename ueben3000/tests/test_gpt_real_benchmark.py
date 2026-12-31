@@ -72,6 +72,27 @@ class TestRealBenchmark(unittest.TestCase):
                 run(base/"unused.pdf",scope,base/"run",provider)
             self.assertEqual(provider.seen,[(1,SOL),(2,SOL),(1,SOL),(2,SOL)])
             self.assertTrue((base/"run"/"result.json").is_file())
+    def test_explicit_delta_only_reads_planned_chunks(self):
+        class Mock:
+            calls=0
+            reserved=0
+            usage=[]
+            seen=[]
+            def __call__(self,model,prompt,scope,crop,schema):
+                self.calls+=1
+                self.seen.append((scope["page"],model))
+                raw=fixture();raw["bars"][0]["bar"]=scope["bars"][0]["bar"]
+                return raw
+        with TemporaryDirectory() as d:
+            base=Path(d);crop=base/"crop.png";crop.write_bytes(b"mock")
+            s1=spec();s2=copy.deepcopy(s1);s2["page"]=2;s2["bars"][0]["bar"]=2
+            scope={"source_sha256":"a"*64,"bar_count":2}
+            provider=Mock()
+            with patch("gpt_real_benchmark.scope_entries",return_value=[(1,s1,crop),(2,s2,crop)]):
+                run(base/"unused.pdf",scope,base/"run",provider,[(2,ASTRA)])
+            self.assertEqual(provider.seen,[(2,ASTRA)])
+            self.assertEqual(len(list((base/"run"/"private-passes").glob("*.json"))),1)
+
     def test_comparison_merges_only_tied_pitch(self):
         v=fixture()
         res={"scope":{"quarters_per_bar":[2,1],"lanes":{"S":0,"T":-1}},

@@ -166,11 +166,19 @@ def full_tie_consensus(records):
             boundary[lane]=set(last["events"][-1]["ts"])
     return not any(boundary.values())
 
-def run(source,scope,out,provider):
+def run(source,scope,out,provider,pass_plan=None):
     os.umask(0o077)
     out.mkdir(mode=0o700,parents=False,exist_ok=False)
     chunks=scope_entries(source,scope,out/"crops")
     data={i:{"spec":spec,"passes":[],"agreed":None} for i,spec,_ in chunks}
+    by_index={i:(spec,path) for i,spec,path in chunks}
+    if pass_plan is not None:
+        require(isinstance(pass_plan,list) and 0<len(pass_plan)<=40,"Invalid explicit pass plan")
+        counts=Counter()
+        for i,model in pass_plan:
+            require(type(i) is int and i in by_index and model in (SOL,ASTRA),"Invalid planned pass")
+            counts[i,model]+=1
+            require(counts[i,model]<=2,"More than two independent passes in delta")
     from gpt_checkpoint import make_directory,write_event
     pass_dir=make_directory(out/"private-passes")
     if hasattr(provider,"start_journal"):provider.start_journal(out/"api-journal")
@@ -184,15 +192,22 @@ def run(source,scope,out,provider):
         rec["agreed"]=agree(rec["passes"],model)
         print(f"BENCH_PASS chunk={i} model={model} structural_ok={p['valid']} agreed={rec['agreed'] is not None}",flush=True)
     try:
-        # Cover the full work once before spending on second/third passes.
-        for i,spec,path in chunks:
-            model_pass(i,spec,path,SOL)
-        for i,spec,path in chunks:
-            model_pass(i,spec,path,SOL)
-        for i,spec,path in chunks:
-            if data[i]["agreed"] is None:
-                model_pass(i,spec,path,ASTRA)
-                model_pass(i,spec,path,ASTRA)
+        if pass_plan is not None:
+            # The externally retained, authenticated prior result determines
+            # this index-only plan. No prior notation is sent to the model.
+            for i,model in pass_plan:
+                spec,path=by_index[i]
+                model_pass(i,spec,path,model)
+        else:
+            # Cover the full work once before spending on second/third passes.
+            for i,spec,path in chunks:
+                model_pass(i,spec,path,SOL)
+            for i,spec,path in chunks:
+                model_pass(i,spec,path,SOL)
+            for i,spec,path in chunks:
+                if data[i]["agreed"] is None:
+                    model_pass(i,spec,path,ASTRA)
+                    model_pass(i,spec,path,ASTRA)
     except ProviderError as exc:
         # The provider's error messages are allowlisted; no raw output logged.
         stop=str(exc)
@@ -302,6 +317,7 @@ def cli():
     sub=p.add_subparsers(dest="mode",required=True)
     a=sub.add_parser("run");a.add_argument("source",type=Path);a.add_argument("scope",type=Path);a.add_argument("out",type=Path)
     a.add_argument("--budget-usd",required=True);a.add_argument("--max-calls",type=int,required=True)
+    a.add_argument("--passes",help="Explicit independent chunk/model plan e.g. 2:sol,7:astra; omit for full run")
     a=sub.add_parser("compare");a.add_argument("result",type=Path);a.add_argument("reference",type=Path)
     args=p.parse_args()
     if args.mode=="compare":
@@ -309,7 +325,14 @@ def cli():
     else:
         provider=OpenAIProvider(allow_remote=True,budget_usd=args.budget_usd,max_calls=args.max_calls,
             max_output_tokens=8192,max_input_tokens=20000)
-        run(args.source,read_json(args.scope),args.out,provider)
+        plan=None
+        if args.passes is not None:
+            models={"sol":SOL,"astra":ASTRA}
+            try:
+                plan=[(int(i),models[m]) for i,m in (part.split(":") for part in args.passes.split(","))]
+            except (ValueError,KeyError):
+                p.error("Invalid explicit pass plan")
+        run(args.source,read_json(args.scope),args.out,provider,plan)
 
 if __name__=="__main__":
     cli()

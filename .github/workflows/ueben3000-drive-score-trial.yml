@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   trial:
-    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration' && github.run_attempt == 1 && github.event.head_commit.message == 'Run approved retained transcription validation 2026-12-31'
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration' && github.run_attempt == 1 && github.event.head_commit.message == 'Run approved transcription checkpoint delta 2026-12-31'
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     permissions:
@@ -42,7 +42,7 @@ jobs:
           mkdir "$RUNNER_TEMP/real-score-private"
           cd ueben3000
           "$RUNNER_TEMP/real-score-venv/bin/python" benchmark_source.py benchmarks/drive-scope-20261226.json "$RUNNER_TEMP/real-score-private/source.pdf"
-      - name: Full-score Sol-first transcription (estimated reservation at most $2)
+      - name: Remaining independent Sol and Astra passes (reservation at most $1.09)
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PYTHONUNBUFFERED: 1
@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           test -n "$OPENAI_API_KEY"
           cd ueben3000
-          "$RUNNER_TEMP/real-score-venv/bin/python" gpt_real_benchmark.py run "$RUNNER_TEMP/real-score-private/source.pdf" benchmarks/drive-scope-20261226.json "$RUNNER_TEMP/real-score-private/run" --budget-usd 2.00 --max-calls 40
+          "$RUNNER_TEMP/real-score-venv/bin/python" gpt_real_benchmark.py run "$RUNNER_TEMP/real-score-private/source.pdf" benchmarks/drive-scope-20261226.json "$RUNNER_TEMP/real-score-private/run" --budget-usd 1.09 --max-calls 9 --passes 9:sol,10:sol,11:sol,12:sol,7:astra,1:astra,6:astra,1:astra,6:astra
       - name: Encrypt private benchmark result before any artifact upload
         if: always()
         run: |
@@ -69,7 +69,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: retained-encrypted-drive-benchmark
+          name: retained-encrypted-drive-delta
           path: ${{ runner.temp }}/real-score-private/result.encrypted.json
           retention-days: 7
           if-no-files-found: warn
