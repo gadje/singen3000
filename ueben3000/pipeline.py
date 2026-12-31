@@ -92,6 +92,12 @@ class Pipeline:
             id TEXT PRIMARY KEY, source_sha TEXT NOT NULL, profile_sha TEXT NOT NULL,
             priority INTEGER NOT NULL, created REAL NOT NULL,
             UNIQUE(source_sha,profile_sha));
+        CREATE TABLE IF NOT EXISTS pipeline_intakes(
+            job TEXT NOT NULL REFERENCES pipeline_jobs(id), intake_sha TEXT NOT NULL,
+            created REAL NOT NULL, PRIMARY KEY(job,intake_sha));
+        CREATE TABLE IF NOT EXISTS pipeline_rights(
+            job TEXT PRIMARY KEY REFERENCES pipeline_jobs(id), rights_sha TEXT NOT NULL,
+            created REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS pipeline_stage(
             job TEXT NOT NULL REFERENCES pipeline_jobs(id), stage TEXT NOT NULL,
             state TEXT NOT NULL CHECK(state IN ('pending','running','held','reconcile','done')),
@@ -125,13 +131,18 @@ class Pipeline:
         self.db.execute("INSERT INTO pipeline_events(job,stage,kind,time,detail) VALUES(?,?,?,?,?)",
                         (job, stage, kind, now(), detail))
 
-    def register(self, source_sha, profile_sha, *, published_refresh=False):
+    def register(self, source_sha, profile_sha, *, published_refresh=False, intake_sha=None):
         require(ishash(source_sha) and ishash(profile_sha) and type(published_refresh) is bool,
                 "Invalid source/profile revision")
         job = digest({"source": source_sha, "profile": profile_sha})
+        if intake_sha is not None:self.artifact(intake_sha)
         with tx(self.db):
             row = self.db.execute("SELECT id FROM pipeline_jobs WHERE id=?", (job,)).fetchone()
             if row:
+                if published_refresh:
+                    self.db.execute("UPDATE pipeline_jobs SET priority=0 WHERE id=?",(job,))
+                if intake_sha is not None:
+                    self.db.execute("INSERT OR IGNORE INTO pipeline_intakes VALUES(?,?,?)",(job,intake_sha,now()))
                 return job, False
             conflict=self.db.execute("""SELECT 1 FROM pipeline_jobs p JOIN pipeline_stage s ON s.job=p.id
                 WHERE p.source_sha=? AND s.state!='done' LIMIT 1""",(source_sha,)).fetchone()
@@ -140,6 +151,8 @@ class Pipeline:
                             (job, source_sha, profile_sha, 0 if published_refresh else 1, now()))
             self.db.executemany("INSERT INTO pipeline_stage(job,stage,state) VALUES(?,?,'pending')",
                                 [(job, stage) for stage in DAG])
+            if intake_sha is not None:
+                self.db.execute("INSERT INTO pipeline_intakes VALUES(?,?,?)",(job,intake_sha,now()))
             self.event(job, None, "registered")
         return job, True
 

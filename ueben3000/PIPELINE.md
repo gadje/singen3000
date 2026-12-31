@@ -199,3 +199,51 @@ Existing proven scripts are retained; controller foundation is tested
 offline, including passing 12 controller tests and 48 GPT tests (three
 new provider-ledger tests). No external effects. Adapter integration and full private
 end-to-end acceptance are the next gates.
+
+### Intake, encrypted review relay and localized reading milestone
+
+`pipeline_intake.py` is the trusted-side PDF intake adapter for already
+authorized local, library, Drive or upload bytes. It verifies exact content
+and origin access attestation, applies existing active owner filtering for
+Drive, atomically binds immutable source and intake manifest to the same job,
+and prevents duplicate bytes resetting stage history. Source stage checks
+actual PDF parser readability, page count and encryption with stripped
+subprocess environment; unreadable containers are held. Separate rights
+records bind private rendering, remote transcription and distribution
+permissions to the exact source, never to the ownership proxy. An unresolved
+rights issue is a private review item (owner confirmation if genuinely
+needed); a correction must submit a source-scoped independent attestation
+and pass rights validation. Revocations/conflicting attestations require
+explicit reconciliation. Actual Drive transfer/authenticated upload glue
+and private history import are not yet deployed.
+
+`review_exchange.py` encrypts the complete source-bound review evidence
+and correction packets with per-direction, review-ID-bound AES-GCM keys
+wrapped by RSA-OAEP. Each contained object's SHA is verified. Receiver
+private keys remain separate; not in Git or public logs. Review relay
+worker `site-integration/worker/review-relay.js` stores only opaque IDs,
+hashes, ciphertext and state in D1/R2. Separate fixed worker and Dot service
+secrets are required; neither role can perform the other's data operations.
+The authenticated endpoint will be routed **only** at
+`/review-relay`. Its D1 migration uses `REVIEW_DDL`. The HTTPS client
+`review_client.py` refuses redirects, checks byte hashes and persists exact
+randomized envelopes before offer. Lost acknowledgements, duplicate
+delivery, worker restart after correction commit, conflicting correction,
+and exact receipt consumption are tested on actual local Worker/D1/R2
+through Python over loopback. Resolved local pending reviews can be
+withdrawn rather than generate repeated messages. No actual hosted
+review channel or Dot wake schedule has been enabled yet. Next use isolated
+owner-private staging, configure dedicated stable role credentials and
+recipient public keys once, verify access and real service wake/poll with
+synthetic evidence before provisioning on production. Never put mutable
+review/queue contents into GitHub secrets.
+
+`localized_review.py` uses reviewed or two matching staff-band layout
+readings; preserves full system width (clef/key and accidental context) and
+asks for only the targeted contiguous bars on that single lane. It
+regenerates exact original-source crop hashes during merge, requires
+distinct independent readings, rejects disagreement, missing lanes/bars
+and tie inconsistency. It never substitutes uncertain raw notes. This is
+a validated offline stage building block; actual visual band proposals and
+production GPT routing must still be integrated and tested against approved
+source evidence using the explicit budget ledger.
