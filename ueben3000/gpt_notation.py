@@ -163,7 +163,7 @@ unfold repeats or normalise unsupported notation silently; report it as an
 issue. Return only the specified structured JSON. A later reviewer decides
 whether the source is complete and accurate."""
 
-def route_chunk(spec, crop_bytes, provider, *, allow_astra=True):
+def route_chunk(spec, crop_bytes, provider, *, allow_astra=True, checkpoint=None):
     """Run at most four independent requests with an injected provider.
 
     provider(model, prompt, spec, crop_bytes, schema) -> a JSON object.
@@ -186,8 +186,12 @@ def route_chunk(spec, crop_bytes, provider, *, allow_astra=True):
                 v=validate_draft(spec,raw)
                 receipt["passes"].append({"model":model,"structural_ok":True,"draft_sha256":content_hash(v)})
                 values.append(v)
+                if checkpoint is not None:
+                    checkpoint({"sequence":len(receipt["passes"]),"source_sha256":receipt["source_sha256"],"crop_sha256":receipt["crop_sha256"],"spec_sha256":receipt["spec_sha256"],"model":model,"structural_ok":True,"normalized":v})
             except InvalidDraft as e:
                 receipt["passes"].append({"model":model,"structural_ok":False,"reason":str(e)})
+                if checkpoint is not None:
+                    checkpoint({"sequence":len(receipt["passes"]),"source_sha256":receipt["source_sha256"],"crop_sha256":receipt["crop_sha256"],"spec_sha256":receipt["spec_sha256"],"model":model,"structural_ok":False,"raw":raw,"reason":str(e)})
                 return None
         return values[0] if values[0]==values[1] else None
     draft=pair(SOL)
@@ -196,3 +200,4 @@ def route_chunk(spec, crop_bytes, provider, *, allow_astra=True):
     if draft is None:
         return {**receipt,"status":"blocked","draft":None}
     return {**receipt,"status":"needs_review","draft":draft}
+

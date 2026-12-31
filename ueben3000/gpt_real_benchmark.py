@@ -171,10 +171,16 @@ def run(source,scope,out,provider):
     out.mkdir(mode=0o700,parents=False,exist_ok=False)
     chunks=scope_entries(source,scope,out/"crops")
     data={i:{"spec":spec,"passes":[],"agreed":None} for i,spec,_ in chunks}
+    from gpt_checkpoint import make_directory,write_event
+    pass_dir=make_directory(out/"private-passes")
+    if hasattr(provider,"start_journal"):provider.start_journal(out/"api-journal")
+
     stop=None
     def model_pass(i,spec,path,model):
         p=read_pass(provider,model,spec,path.read_bytes())
         rec=data[i];rec["passes"].append(p)
+        write_event(pass_dir,f"{i:04d}-{len(rec['passes']):02d}.json",{"spec":spec,"pass":p})
+
         rec["agreed"]=agree(rec["passes"],model)
         print(f"BENCH_PASS chunk={i} model={model} structural_ok={p['valid']} agreed={rec['agreed'] is not None}",flush=True)
     try:
@@ -307,3 +313,4 @@ def cli():
 
 if __name__=="__main__":
     cli()
+

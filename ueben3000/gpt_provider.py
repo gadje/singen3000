@@ -70,6 +70,20 @@ class OpenAIProvider:
         self.reserved=Decimal(0)
         self.usage=[]
         self._request=request if request is not None else self._http
+        self._journal=None
+
+    def start_journal(self,path):
+        from gpt_checkpoint import make_directory,write_event
+        if self.calls or self._journal is not None:
+            raise ProviderError("Cannot reset an existing request budget journal")
+        self._journal=make_directory(path)
+        write_event(self._journal,"0000-budget.json",{"format":"ueben-api-journal-1","budget_usd":str(self.limit),"maximum_calls":self.max_calls,"max_output_tokens":self.max_output_tokens})
+
+    def _record(self,kind,value):
+        if self._journal is not None:
+            from gpt_checkpoint import write_event
+            write_event(self._journal,f"{self.calls:04d}-{kind}.json",value)
+
 
     @staticmethod
     def _http(path,body):
@@ -144,6 +158,7 @@ class OpenAIProvider:
         # Reserve worst-case cost BEFORE submitting; retain it if outcome unclear.
         self.reserved+=worst
         self.calls+=1
+        self._record("reserved",{"model":model,"source_sha256":spec.get("source_sha256"),"crop_sha256":spec["crop_sha256"],"request_worst_case_usd":str(worst),"total_reserved_usd":str(self.reserved)})
         response=self._request("",{**common,"max_output_tokens":self.max_output_tokens,
                                       "store":False,"service_tier":"default"})
         if not isinstance(response,dict):
@@ -157,6 +172,8 @@ class OpenAIProvider:
         actual=(Decimal(actual_in)*rate_in+Decimal(actual_out)*rate_out)/MILLION
         self.reserved+=actual-worst
         self.usage.append({"model":model,"input_tokens":actual_in,"output_tokens":actual_out,"estimated_usd":str(actual)})
+        self._record("usage",{**self.usage[-1],"total_estimated_or_reserved_usd":str(self.reserved)})
+
         if response.get("status")!="completed":
             raise ProviderError("Incomplete or failed model response")
         output=response.get("output",[])
@@ -174,3 +191,4 @@ class OpenAIProvider:
             return json.loads(items[0]["text"])
         except (ValueError,TypeError,KeyError):
             raise ProviderError("Structured result was not JSON") from None
+

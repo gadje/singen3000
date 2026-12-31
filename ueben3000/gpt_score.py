@@ -228,12 +228,17 @@ def transcribe(prepared,out,provider,*,allow_astra=True):
     prepared=Path(prepared).absolute(); out=Path(out).absolute()
     m,entries=load_prepared(prepared)
     new_dir(out)
+    from gpt_checkpoint import make_directory,write_event
+    pass_dir=make_directory(out/"private-passes")
+    if hasattr(provider,"start_journal"):provider.start_journal(out/"api-journal")
     write_json(out/"run.json",{"format":"ueben-gpt-run-1","manifest_sha256":content_hash(m),
                                "chunk_count":len(entries),"score_verified":False})
     try:
         for i,entry in enumerate(entries,1):
             data=private_file(prepared/"crops"/f"{i:04d}.png").read_bytes()
-            receipt=route_chunk(entry["spec"],data,provider,allow_astra=allow_astra)
+            def checkpoint(event):
+                write_event(pass_dir,f"{i:04d}-{event['sequence']:02d}.json",event)
+            receipt=route_chunk(entry["spec"],data,provider,allow_astra=allow_astra,checkpoint=checkpoint)
             write_json(out/f"{i:04d}.json",receipt)
             if receipt["status"]!="needs_review":
                 return False
@@ -391,3 +396,4 @@ def main():
 
 if __name__=="__main__":
     main()
+

@@ -95,7 +95,7 @@ def merge(a,b):
                                min(10000,max(u[2],v[2])+100),min(10000,max(u[3],v[3])+100)],"bars":x["bars"]})
     return result
 
-def read_page(spec,image,provider,allow_astra=True):
+def read_page(spec,image,provider,allow_astra=True,checkpoint=None):
     validate_page_spec(spec)
     require(isinstance(image,bytes) and 0<len(image)<=MAX_CROP and sha(image)==spec["crop_sha256"],
             "Page image hash mismatch")
@@ -108,8 +108,10 @@ def read_page(spec,image,provider,allow_astra=True):
                 v=validate_proposal(raw)
             except InvalidDraft as e:
                 passes.append({"model":model,"valid":False,"reason":str(e)})
+                if checkpoint is not None:checkpoint({"sequence":len(passes),"spec":spec,"model":model,"valid":False,"raw":raw,"reason":str(e)})
                 return None
             values.append(v); passes.append({"model":model,"valid":True,"proposal_sha256":content_hash(v)})
+            if checkpoint is not None:checkpoint({"sequence":len(passes),"spec":spec,"model":model,"valid":True,"normalized":v})
         return merge(*values)
     systems=pair(SOL)
     if systems is None and allow_astra: systems=pair(ASTRA)
@@ -153,6 +155,10 @@ def propose(source,scope,out,provider,*,allow_astra=True):
     s=validate_scope(read_json(Path(scope)))
     validate_pdf(source,s["source_sha256"])
     new_dir(out)
+    from gpt_checkpoint import make_directory,write_event
+    pass_dir=make_directory(out/"private-passes")
+    owner=getattr(provider,"__self__",None)
+    if hasattr(owner,"start_journal"):owner.start_journal(out/"api-journal")
     with source.open("rb") as f: write_bytes(out/"source.pdf",f.read(MAX_SOURCE+1))
     pdf=out/"source.pdf"; validate_pdf(pdf,s["source_sha256"])
     write_json(out/"scope.json",s)
@@ -165,7 +171,9 @@ def propose(source,scope,out,provider,*,allow_astra=True):
         image=path.read_bytes()
         spec={"format":"ueben-layout-page-1","source_sha256":s["source_sha256"],"crop_sha256":sha(image),
               "page":i,"lanes":[l["lane"] for l in s["lanes"]],"previous_meter":meter,"render_permission_confirmed":True}
-        r=read_page(spec,image,provider,allow_astra)
+        def checkpoint(event):
+            write_event(pass_dir,f"{i:04d}-{event['sequence']:02d}.json",event)
+        r=read_page(spec,image,provider,allow_astra,checkpoint=checkpoint)
         write_json(out/f"page-{i:04d}.json",{"spec":spec,**r})
         if r["status"]=="blocked": return False
         for system in r["systems"]:
@@ -207,3 +215,4 @@ def main():
 
 if __name__=="__main__":
     main()
+

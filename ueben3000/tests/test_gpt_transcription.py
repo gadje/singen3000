@@ -155,3 +155,38 @@ class TestProvider(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class TestDurableCheckpoint(unittest.TestCase):
+    def test_completed_first_pass_is_retained_if_next_request_fails(self):
+        events=[]
+        def mock(*args):
+            if events:raise ProviderError("Ambiguous transport")
+            return draft()
+        with self.assertRaises(ProviderError):
+            route_chunk(SPEC,CROP,mock,checkpoint=events.append)
+        self.assertEqual(len(events),1)
+        self.assertEqual(events[0]["sequence"],1)
+        self.assertEqual(events[0]["crop_sha256"],SPEC["crop_sha256"])
+        self.assertTrue(events[0]["structural_ok"])
+        self.assertEqual(events[0]["normalized"],validate_draft(SPEC,draft()))
+
+    def test_reservation_survives_ambiguous_request_in_private_journal(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            journal=Path(d)/'journal'
+            def mock(path,body):
+                if path=="/input_tokens":return {"input_tokens":1000}
+                # Reservation must already be on disk before the paid call.
+                event=json.loads((journal/'0001-reserved.json').read_text())
+                self.assertEqual(event["request_worst_case_usd"],"0.01224")
+                self.assertEqual(event["crop_sha256"],SPEC["crop_sha256"])
+                raise ProviderError("Ambiguous transport")
+            p=OpenAIProvider(allow_remote=True,budget_usd=1,max_calls=1,max_output_tokens=1024,request=mock)
+            p.start_journal(journal)
+            with self.assertRaises(ProviderError):p(SOL,PROMPT,SPEC,CROP,DRAFT_SCHEMA)
+            self.assertTrue((journal/'0001-reserved.json').exists())
+            self.assertFalse((journal/'0001-usage.json').exists())
+            self.assertEqual(p.reserved,Decimal("0.01224"))
+            with self.assertRaises(ProviderError):p.start_journal(Path(d)/'new')
