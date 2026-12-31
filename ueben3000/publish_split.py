@@ -38,7 +38,12 @@ def submit(directory,site,secret,key,local=False):
     opener=urllib.request.build_opener(NoRedirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
     def call(action,body=None,content_type='application/json',part=None,read=False):
         url=base+'?action='+action+('' if part is None else '&part='+str(part))
-        headers={'Authorization':'Bearer '+secret,'X-Source-SHA256':src,'X-Package-SHA256':package,'X-Score-Job-Key':key}
+        headers={'User-Agent':'Ueben3000Publisher/1.0','Authorization':'Bearer '+secret,'X-Source-SHA256':src,'X-Package-SHA256':package,'X-Score-Job-Key':key}
+        # Optional Sites dispatch service access for an owner-private stage.
+        # It is scoped to the exact configured HTTPS origin and is never sent
+        # on local tests, redirects or to any other origin.
+        bypass=os.environ.get('UEBEN_SITES_BYPASS_TOKEN','')
+        if bypass and not local:headers['OAI-Sites-Authorization']='Bearer '+bypass
         if not read:headers['Content-Type']=content_type
         req=urllib.request.Request(url,data=body,headers=headers,method='GET' if read else 'POST')
         try:
@@ -65,3 +70,4 @@ if __name__=='__main__':
     else:
         final=submit(a.package,os.environ.get('UEBEN_PUBLISH_ORIGIN',''),os.environ.get('UEBEN_PUBLISH_SECRET',''),os.environ.get('UEBEN_SCORE_JOB_KEY',''),a.local_test)
         print('Confirmed exact split publication:',final['sha256'])
+
