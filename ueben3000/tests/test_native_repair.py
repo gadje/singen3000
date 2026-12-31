@@ -57,6 +57,17 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(bad,[]);self.assertEqual(report[0]['kind'],'native-consonant-cap')
         self.assertEqual(m.calls[0][0]['syllable0'],['ah','t'])
         self.assertTrue(m.calls[0][1]);self.assertEqual(len(result),len(y))
+    def test_single_vowel_followed_by_contiguous_consonant_can_be_repaired(self):
+        a=syllable(['ax'],[(50,97,60)])
+        b=syllable(['k','aa'],[(97,160,62)]);b['nucleus']=1
+        p={'part':'B2','syllables':[a,b]}
+        y=np.zeros(200*HOP,np.float32);y[97*HOP:160*HOP]=tone(97,160,62)
+        pr={'sustained_flags':scan(y,p),'gain':1.0};m=Model()
+        result,bad,report=repair_part(y,p,'Alex Floarea Awaken',m,pr,rest_envelope)
+        self.assertEqual(bad,[]);self.assertEqual(report[0]['kind'],'native-consonant-cap')
+        self.assertEqual(m.calls[0][0]['syllable0'],['ax'])
+        self.assertEqual(m.calls[0][0]['syllable1'],['k','aa'])
+        self.assertTrue(m.calls[0][1])
     def test_invalid_prior_report_rejected(self):
         with self.assertRaises(ValueError):repair_part(self.y,self.part,'TIGER Disco',Model(),{'sustained_flags':[],'gain':1},rest_envelope)
     def test_score_rest_inside_hum_context_rejected(self):
@@ -66,3 +77,4 @@ class RepairTests(unittest.TestCase):
         with self.assertRaises(ValueError):splice(np.zeros(100),0,100,np.ones(100),8)
 
 if __name__=='__main__':unittest.main()
+

@@ -160,9 +160,18 @@ def repair_part(stem,part,voice,model,pr,rest_envelope,max_transition_attempts=1
     for ix in sorted(ids(bad)):
         if ix not in ids(bad):continue
         target=mapping[ix];ph=phones[target['word']]
-        if len(ph)==1:continue # no consonant allocation to repair
         group=next(g for g in groups if any(s is target for s in g));gidx=next(i for i,s in enumerate(group) if s is target)
-        for breadth,cap in [(3,.18),(4,.15),(2,.12)]:
+        # Native synthesis puts the following syllable's initial consonants in
+        # the previous contiguous vowel group. A lone vowel can therefore have
+        # a real late-consonant defect even though its own phone list has one.
+        lead=(gidx+1<len(group) and group[gidx+1]['nucleus']>0 and
+              round(group[gidx+1]['start']*FPS)==round(target['end']*FPS))
+        if len(ph)==1:
+            from job_format import VOWELS
+            if ph[0] not in VOWELS or not lead:continue
+            plans=[(3,.10),(4,.07),(2,.04)]
+        else:plans=[(3,.18),(4,.15),(2,.12)]
+        for breadth,cap in plans:
             if attempts>=max_transition_attempts:break
             lo=max(0,gidx-breadth);hi=min(len(group),gidx+breadth+1);ctx=group[lo:hi]
             if ctx[-1]['end']-ctx[0]['start']>35:continue
@@ -183,3 +192,4 @@ def repair_part(stem,part,voice,model,pr,rest_envelope,max_transition_attempts=1
         if attempts>=max_transition_attempts:break
     if not ids(bad)<=initial:raise AssertionError('Repair introduced a new flag')
     return y,bad,report
+
