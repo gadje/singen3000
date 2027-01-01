@@ -23,7 +23,12 @@ function woodClick(at,down,counting=false){
  source.onended=()=>{pool.delete(source);source.disconnect();level.disconnect()}
  source.start(at)
 }
-function pulsesInBar(length){
+function explicitBeats(k){
+ return typeof beatTimes!=='undefined'&&Array.isArray(beatTimes)?beatTimes.filter(t=>t>=secs[k]&&t<secs[k+1]):null
+}
+function pulsesInBar(length,k){
+ const exact=Number.isInteger(k)?explicitBeats(k):null
+ if(exact&&exact.length)return exact.length
  return /*threeEighths*/false?3:Math.max(1,Math.round(length/rate*+$('speed').value/60))
 }
 function stopTicks(){
@@ -33,9 +38,10 @@ function stopTicks(){
 function scheduleTicks(origin,when){
  if(!$('metronome').checked)return
  for(let k=bar(origin);k<count&&secs[k]<hi()-.00001;k++){
-  const length=secs[k+1]-secs[k],beats=pulsesInBar(length)
-  for(let i=0;i<beats;i++){
-   const s=secs[k]+length*i/beats
+  const length=secs[k+1]-secs[k],beats=pulsesInBar(length,k)
+  const exact=explicitBeats(k),positions=exact||Array.from({length:beats},(_,i)=>secs[k]+length*i/beats)
+  for(let i=0;i<positions.length;i++){
+   const s=positions[i]
    if(s>=origin-.00001)woodClick(when+Math.max(0,s-origin)/rate,i===0)
   }
  }

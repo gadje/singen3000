@@ -1,6 +1,6 @@
 export function template(s){
  return (s.slice(0,s.indexOf('const music='))+
- 'const music=@@music@@,scores=@@scores@@,starts=@@starts@@,printedBars=@@printedBars@@;\n'+s.slice(s.indexOf('const samples=')))
+ 'const music=@@music@@,scores=@@scores@@,starts=@@starts@@,printedBars=@@printedBars@@,beatTimes=@@beatTimes@@;\n'+s.slice(s.indexOf('const samples=')))
  .replace('Percy Aldridge Grainger &nbsp; · &nbsp; Tenor solo &amp; mixed choir','@@composer@@ · @@parts@@ parts')
  .replace('Brigg Fair, ','Score, ').replace('Brigg Fair score','Choir score').replaceAll('Brigg Fair','@@title@@').replace('Brigg-Fair.html','Singen3000.html')
  .replace('Lincolnshire folk song · Grainger’s revised edition · 3/8 meter','Singen3000')

@@ -62,6 +62,7 @@ def prepare_canonical(p,claim,split_sha=None):
 # graph bytes are checked separately by the native worker before synthesis.
 import hashlib
 import score_prepare as prep
+from performance_timing import apply_timing,validate_timing
 from pipeline_notation import hold,receipt
 from pipeline_intake import source_manifest
 from job_format import PROFILE,job_id,note_grid
@@ -89,10 +90,10 @@ def _reviewed_pronunciations(p,claim,canonical,pron_sha):
             isinstance(d['pronunciations'],dict),'Pronunciation evidence does not bind canonical score and profile')
     return d['pronunciations'],pron_sha
 
-def _compile_inputs(p,claim,split_sha,pron_sha):
+def _compile_inputs(p,claim,split_sha,pron_sha,timing_sha):
     """Retain separately reviewed split and phoneme inputs across review wakes."""
     j=claim['job']; p.db.execute('CREATE TABLE IF NOT EXISTS acquired_compile_inputs(job TEXT NOT NULL,kind TEXT NOT NULL,artifact_sha TEXT NOT NULL,correction_sha TEXT NOT NULL,PRIMARY KEY(job,kind))')
-    inputs={'split':split_sha,'pronunciation':pron_sha}
+    inputs={'split':split_sha,'pronunciation':pron_sha,'timing':timing_sha}
     for r in p.db.execute('SELECT * FROM acquired_compile_inputs WHERE job=?',(j,)):
         require(r['kind'] in inputs and inputs[r['kind']] in (None,r['artifact_sha']),'Conflicting retained compile evidence')
         inputs[r['kind']]=r['artifact_sha']
@@ -101,21 +102,21 @@ def _compile_inputs(p,claim,split_sha,pron_sha):
         c=json.loads(p.artifact(h).read_text());issue=p.db.execute('SELECT * FROM review_outbox WHERE id=?',(c['issue_id'],)).fetchone()
         require(issue is not None and issue['job']==j and issue['stage']=='compile' and issue['status']=='resolved' and issue['correction_sha']==h,'Invalid exact compile correction')
         a=c['artifact_sha'];v=json.loads(p.artifact(a).read_text())
-        kind={'ueben-verified-divisi-assignments-1':'split','ueben-reviewed-pronunciations-1':'pronunciation'}.get(v.get('format'))
+        kind={'ueben-verified-divisi-assignments-1':'split','ueben-reviewed-pronunciations-1':'pronunciation','ueben-reviewed-performance-timing-1':'timing','ueben-fixed-performance-timing-1':'timing'}.get(v.get('format'))
         require(kind is not None and inputs[kind] in (None,a),'Conflicting compile correction kind')
         evidence=json.loads(p.artifact(issue['evidence_sha']).read_text())
-        expected='Explicit source-bound divided voice assignment needed' if kind=='split' else 'Source-bound pronunciation review needed; dictionary suggestions are not approval'
+        expected={'split':'Explicit source-bound divided voice assignment needed','pronunciation':'Source-bound pronunciation review needed; dictionary suggestions are not approval','timing':'Source-bound performance timing review required; no silent flattening of score markings'}[kind]
         require(evidence['reason']==expected,'Compile correction does not match held review')
         # Full source/profile, assignment and phoneme validation still happens
         # at prepare_canonical/compile_review, never at the transport alone.
         with tx(p.db):
             p.owned(j,'compile',claim['token']);p.db.execute('INSERT OR IGNORE INTO acquired_compile_inputs VALUES(?,?,?,?)',(j,kind,a,h))
         inputs[kind]=a
-    return inputs['split'],inputs['pronunciation']
+    return inputs['split'],inputs['pronunciation'],inputs['timing']
 
-def do_compile(p,claim,models,*,split_sha=None,pron_sha=None):
+def do_compile(p,claim,models,*,split_sha=None,pron_sha=None,timing_sha=None,require_timing_review=False):
     require(claim['stage']=='compile','Wrong compile claim');p.owned(claim['job'],'compile',claim['token'])
-    profile=require_profile(p,claim['job']);split_sha,pron_sha=_compile_inputs(p,claim,split_sha,pron_sha)
+    profile=require_profile(p,claim['job']);split_sha,pron_sha,timing_sha=_compile_inputs(p,claim,split_sha,pron_sha,timing_sha)
     layout=polyphony_layout(p,claim['job']);verified=dependency(p,claim['job'],'verify')
     # Never attempt a pitch-order guess or mark an expected musical review as
     # an infrastructure failure. Preserve exact source/verified chord heads.
@@ -126,12 +127,27 @@ def do_compile(p,claim,models,*,split_sha=None,pron_sha=None):
     canonical=prepare_canonical(p,claim,split_sha)
     rights=dependency(p,claim['job'],'rights');require(rights['source_sha']==canonical['source_sha'] and rights['private_render_permission'] is True,'Private render permission missing')
     source=p.artifact(canonical['source_sha']);xml=p.artifact(canonical['musicxml_sha']);mapping=json.loads(p.artifact(canonical['mapping_sha']).read_text())
+    parsed=json.loads(p.artifact(canonical['parsed_sha']).read_text());canonical_sha=p.put_artifact(encoded(canonical))
+    timing=None
+    if timing_sha is None and require_timing_review:
+        # The source scope is explicit even for constant tempo; no assumption
+        # that a source with swing, rubato, fermatas or mixed meter is flat.
+        evidence=[canonical_sha,canonical['parsed_sha']]
+        if source.stat().st_size<=5*1024*1024:evidence.append(canonical['source_sha'])
+        else:evidence.extend(c['crop_sha'] for c in layout['chunks'][:12])
+        return hold(p,claim,'Source-bound performance timing review required; no silent flattening of score markings',evidence)
+    if timing_sha is not None:
+        timing=json.loads(p.artifact(timing_sha).read_text())
+        if timing.get('format')=='ueben-fixed-performance-timing-1':
+            require(timing=={'format':'ueben-fixed-performance-timing-1','source_sha':canonical['source_sha'],'canonical_sha':digest(canonical),'method':'independent-visual-performance-review'},'Fixed timing review differs')
+        else:validate_timing(timing,canonical,parsed)
+
     # Artifact paths have no suffix; use the exact MusicXML bytes in a private
     # temporary file, not a filename supplied by the source.
     with tempfile.TemporaryDirectory(dir=p.root) as d:
         path=Path(d)/'canonical.musicxml';path.write_bytes(xml.read_bytes())
         draft=prep.draft(source,path,mapping,models)
-        require(draft['score']==json.loads(p.artifact(canonical['parsed_sha']).read_text()),'Canonical performance changed')
+        require(draft['score']==parsed,'Canonical performance changed')
         draft_sha=p.put_artifact(encoded(draft));canonical_sha=p.put_artifact(encoded(canonical))
         reviewed,pron_sha=_reviewed_pronunciations(p,claim,canonical,pron_sha)
         if reviewed is None:
@@ -139,11 +155,18 @@ def do_compile(p,claim,models,*,split_sha=None,pron_sha=None):
         require(set(reviewed)==set(draft['pronunciations']),'Pronunciation review lacks exact note ids')
         draft.update(score_verified=True,render_permission_confirmed=True,reviewed_by='Source-bound independent verification',pronunciations=reviewed)
         job,meta=prep.compile_review(source,path,draft,models)
+    if timing is not None:
+        original_review=job['review_sha256']
+        if timing['format']=='ueben-reviewed-performance-timing-1':job,meta=apply_timing(job,meta,canonical,parsed,timing)
+        proof={'original_review_sha':original_review,'performance_timing_sha':digest(timing)}
+        require(digest(timing)==timing_sha,'Timing evidence digest differs')
+        job['review_sha256']=p.put_artifact(encoded(proof))
+
     require(job['source_sha256']==canonical['source_sha'] and job['musicxml_sha256']==canonical['musicxml_sha'] and job['synthesis_profile']==PROFILE,'Compiled job identity differs')
     frame=lambda t:round(t*job['sample_rate']/job['hop_size'])
     require([frame(s) for s in meta['starts']]==job['bar_frames'],'Compiled bar grid differs')
     require(sorted((i,n['start_frame'],n['end_frame'],n['midi']) for i,part in enumerate(job['parts']) for n in note_grid(part))==
             sorted((i,frame(t),frame(t+dur),pitch) for t,dur,i,pitches in meta['music'] for pitch in pitches),'Compiled note grid differs')
     output={'format':'ueben-pipeline-compile-1','canonical_sha':canonical_sha,'source_sha':canonical['source_sha'],'profile_sha':digest(profile),'review_sha':p.put_artifact(encoded(draft)),
-            'pronunciation_evidence_sha':pron_sha,'native_job_sha':p.put_artifact(encoded(job)),'native_job_id':job_id(job),'metadata_sha':p.put_artifact(encoded(meta))}
+            'pronunciation_evidence_sha':pron_sha,'performance_timing_sha':timing_sha,'native_job_sha':p.put_artifact(encoded(job)),'native_job_id':job_id(job),'metadata_sha':p.put_artifact(encoded(meta))}
     result=p.put_artifact(encoded(output));receipt(p,claim,result);return result

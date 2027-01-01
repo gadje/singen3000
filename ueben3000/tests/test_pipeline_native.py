@@ -26,7 +26,11 @@ class Native(unittest.TestCase):
   with patch.object(f.fixtures.NotationPipeline,'setUp',setup):self.f.setUp()
   self.p=p=self.f.p;self.job=j=self.f.job;self.root=self.f.f.root/'native';claim=p.claim(stages=['compile']);can=prepare_canonical(p,claim)
   parsed=json.loads(p.artifact(can['parsed_sha']).read_text());data={'format':'ueben-reviewed-pronunciations-1','source_sha':self.f.f.sha,'canonical_sha':digest(can),'profile_sha':digest(native_profile()),'method':'independent-pronunciation-review','pronunciations':{n['id']:{'language':'en','confirmed':True,'phonemes':['en/l','en/aa'],'nucleus':1} for part in parsed['parts'] for n in part['notes']}}
-  with patch.object(prep,'inventory',return_value=({'en/l','en/aa'},{'en':1})),patch.object(prep,'dictionaries',return_value={n:{} for n in prep.MANIFEST['assignments'].values()}):do_compile(p,claim,self.root/'runtime'/'models',pron_sha=p.put_artifact(encoded(data)))
+  options={}
+  if getattr(self,'variable_timing',False):
+   plan={'format':'ueben-reviewed-performance-timing-1','source_sha':self.f.f.sha,'canonical_sha':digest(can),'method':'independent-visual-performance-review','anchors':[[str(i),t] for i,t in enumerate(['0','1/2','13/10','19/10','12/5','16/5','21/5','53/10','32/5'])],'beat_positions':[str(i) for i in range(8)]}
+   options={'timing_sha':p.put_artifact(encoded(plan)),'require_timing_review':True}
+  with patch.object(prep,'inventory',return_value=({'en/l','en/aa'},{'en':1})),patch.object(prep,'dictionaries',return_value={n:{} for n in prep.MANIFEST['assignments'].values()}):do_compile(p,claim,self.root/'runtime'/'models',pron_sha=p.put_artifact(encoded(data)),**options)
   c=dependency(p,j,'compile');self.native=json.loads(p.artifact(c['native_job_sha']).read_text());self.ident=c['native_job_id'];l=dependency(p,j,'layout')
   g={'format':'ueben-display-geometry-1','source_sha':self.f.f.sha,'layout_sha':digest(l),'method':'independent-visual-source-review','systems':[{'crop_sha':x['crop_sha'],'bars':[b['bar'] for b in x['spec']['bars']],'bar_positions':[.1,.9]} for x in l['chunks']]};do_display(p,p.claim(stages=['display']),p.put_artifact(encoded(g)))
   self.db=worker.connect(self.root);worker.enqueue(self.db,self.native);self.output=self.root/'outputs'/'synthetic';self.output.mkdir(parents=True)

@@ -28,7 +28,7 @@ def serve(script):
 
 class PreviewTests(unittest.TestCase):
  def setUp(self):
-  self.fx=f.Native('test_adopt_exact_native_after_lease_loss_and_package');self.fx.setUp()
+  self.fx=f.Native('test_adopt_exact_native_after_lease_loss_and_package');self.fx.variable_timing=self._testMethodName=='test_source_to_preview_and_publication_actual_browser';self.fx.setUp()
   self.p=p=self.fx.p;self.j=self.fx.job
   with patch('runtime.native_integrity.verify',return_value={'test-only':'0'*64}):do_render(p,p.claim(stages=['render']),self.fx.root)
   do_audio_qa(p,p.claim(stages=['audio_qa']),self.fx.root);do_package(p,p.claim(stages=['package']),self.fx.root)

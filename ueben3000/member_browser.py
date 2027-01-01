@@ -32,6 +32,7 @@ def probe_member(site,source,password,voices,*,chromium=None):
             require(page.locator('.channel').count()==voices,'Member mixer omitted voices')
             require(page.evaluate('()=>tracks.every(t=>t.instrument.value==="Rhodes")'),'Default sound changed')
             require(page.locator('#phonePlay').is_visible(),'Mobile playback control missing')
+            require(page.evaluate('()=>typeof beatTimes==="undefined"||!beatTimes||JSON.stringify(explicitBeats(0))===JSON.stringify(beatTimes.filter(t=>t<secs[1]))'),'Member exact performed beat grid missing')
             page.locator('#sound').select_option('Robot Choir')
             page.locator('#phonePlay').click();wait('()=>running&&now()>.08')
             require(page.evaluate('()=>rawRobot.filter(Boolean).length===tracks.length&&rendered.every(r=>r.speed===1)'),'Not all MP3 stems decoded')

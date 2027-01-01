@@ -10,7 +10,7 @@ from pipeline_display import do_display
 from pipeline_native import do_render,do_audio_qa,do_package
 from preview_client import stage_player
 
-INPUTS={'layout':{'scope_sha'},'transcribe':{'existing_review_sha'},'verify':{'reference_sha'},'compile':{'split_sha','pron_sha'},'display':{'geometry_sha'},'publish':{'target_sha'}}
+INPUTS={'layout':{'scope_sha'},'transcribe':{'existing_review_sha'},'verify':{'reference_sha'},'compile':{'split_sha','pron_sha','timing_sha'},'display':{'geometry_sha'},'publish':{'target_sha'}}
 def set_stage_inputs(p,job,stage,values):
     require(stage in INPUTS and set(values)<=INPUTS[stage],'Unexpected adapter input')
     for h in values.values():p.artifact(h)
@@ -86,7 +86,7 @@ class Runner:
                 layout=polyphony_layout(p,j);e=p.put_artifact(json.dumps(draft,sort_keys=True).encode())
                 return hold(p,c,'Independent source-bound reference required; agreement alone is insufficient',[e,*[x['crop_sha'] for x in layout['chunks'][:12]]])
             return do_verify(p,c,reference)
-        if s=='compile':return do_compile(p,c,self.root/'runtime'/'models',**i)
+        if s=='compile':return do_compile(p,c,self.root/'runtime'/'models',require_timing_review=True,**i)
         if s=='display':return do_display(p,c,**i)
         if s=='render':return do_render(p,c,self.root)
         if s=='audio_qa':return do_audio_qa(p,c,self.root)

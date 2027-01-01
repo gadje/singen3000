@@ -341,3 +341,20 @@ pre-generation budget stop, not an ambiguous remote failure. Hold the
 exact current source crop and any already-paid passes for independent
 review without increasing spend. Uncertain API transport/response status
 still requires reconciliation and is never automatically replayed.
+
+### Performance timing review
+
+For a fresh controller compilation, obtain a source-bound performance
+review after exact written notation and divisi are verified. Explicit fixed
+timing remains supported for genuinely straight, constant-tempo material.
+Swing, rubato, fermatas, tempo changes and nonuniform meter instead use an
+exact rational written-quarter-to-performed-seconds map which includes every
+note boundary (including merged ties), bar boundary and chosen beat. No
+pitch, phoneme, note order or model settings are modified. The same timing
+map determines native sample frames, displayed bar times, player note
+events and explicit metronome beat times. The approved timing proof binds
+the resulting native job; a missing or nonmonotone mapping is refused.
+The staged and member UIs use the supplied beat times, including seeking,
+tempo scaling, loop boundaries and count-in, with a legacy uniform fallback
+only when no explicit grid exists. A changed timing plan is a new reviewed
+performance candidate; existing approved render identities remain immutable.

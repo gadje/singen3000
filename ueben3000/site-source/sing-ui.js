@@ -252,8 +252,10 @@ var coach=(()=>{
   if(!clicks&&!cue)return time
   clicks=false
   const k=bar(pos),length=secs[k+1]-secs[k]
-  const pulses=pulsesInBar(length)
+  const pulses=pulsesInBar(length,k)
   const plan=rehearsalCues(music,seconds,line,pos,hi(),length,pulses)
+  const exact=explicitBeats(k)
+  if(exact)plan.pulseOffsets=exact.map(t=>t-secs[k])
   cue=playCues(plan,time,rate,(at,d,f,volume,click,down)=>{
    if(click)return woodClick(at,down,true)
    const o=ctx.createOscillator(),gain=ctx.createGain()

@@ -12,6 +12,9 @@ export function checkMetadata(d){
  check(array(d.voices,12)&&d.voices.every(x=>str(x,32))&&new Set(d.voices).size===d.voices.length,'Check the part names.')
  check(array(d.starts,1001)&&d.starts.length>1&&d.starts[0]===0&&increasing(d.starts,0,1200),'Check bar times.')
  const end=d.starts.at(-1),count=d.starts.length-1
+ if(d.beatTimes!==undefined){
+  check(array(d.beatTimes,16000)&&d.beatTimes[0]===0&&d.beatTimes.at(-1)<end&&increasing(d.beatTimes,0,end)&&d.starts.slice(0,-1).every(t=>d.beatTimes.includes(t)),'Check exact performed beat times.')
+ }
  check(array(d.printedBars,1000)&&d.printedBars.length===count&&d.printedBars.every(x=>Number.isInteger(x)&&range(x,0,9999)),'Check printed bar numbers.')
  check(array(d.music,50000),'Missing music.')
  const seen=new Set()

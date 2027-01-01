@@ -1,6 +1,6 @@
 // No data embedded. Generic private staging player with exact candidate ticket.
 const $=id=>document.getElementById(id);
-let context,manifest,buffers=[],levels=[],sources=[],gains=[],position=0,wall=0,playing=false,rate=1,loop=null,raf=0,clickNodes=[],nextClick=0;
+let context,manifest,buffers=[],levels=[],sources=[],gains=[],position=0,wall=0,playing=false,rate=1,loop=null,raf=0,clickNodes=[],clickTimes=[],nextClickIndex=0;
 const status=s=>{$('status').textContent=s;};
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
 const end=()=>manifest.metadata.starts.at(-1);
@@ -23,15 +23,16 @@ function tick(){
  if($('click').checked)metronome();update();raf=requestAnimationFrame(tick);
 }
 function metronome(){
- const beat=60/manifest.metadata.bpm,until=loop?loop[1]:end(),now=context.currentTime;
+ const until=loop?loop[1]:end(),now=context.currentTime;
  // Short lookahead keeps long scores ticking without scheduling hundreds
  // of nodes at once. If a hidden tab lost time, skip past clicks.
- while(wall+(nextClick-position)/rate<now)nextClick+=beat;
- while(nextClick<until&&wall+(nextClick-position)/rate<now+.22){
+ while(nextClickIndex<clickTimes.length&&wall+(clickTimes[nextClickIndex]-position)/rate<now)nextClickIndex++;
+ while(nextClickIndex<clickTimes.length&&clickTimes[nextClickIndex]<until&&wall+(clickTimes[nextClickIndex]-position)/rate<now+.22){
+  const nextClick=clickTimes[nextClickIndex];
   const n=context.createOscillator(),g=context.createGain(),at=wall+(nextClick-position)/rate;
   n.type='sine';n.frequency.value=880;g.gain.setValueAtTime(.035,at);g.gain.exponentialRampToValueAtTime(.001,at+.035);n.connect(g).connect(context.destination);n.start(at);n.stop(at+.04);clickNodes.push(n);
   n.onended=()=>{const i=clickNodes.indexOf(n);if(i>=0)clickNodes.splice(i,1);n.disconnect();g.disconnect();};
-  nextClick+=beat;
+  nextClickIndex++;
  }
 }
 async function start(){
@@ -42,12 +43,13 @@ async function start(){
  for(let i=0;i<buffers.length;i++){
   const n=context.createBufferSource(),g=context.createGain();n.buffer=buffers[i];n.playbackRate.value=rate;g.gain.value=levels[i];n.connect(g).connect(context.destination);n.start(wall,Math.min(position,buffers[i].duration-.001));sources.push(n);gains.push(g);
  }
- nextClick=Math.ceil(position/(60/manifest.metadata.bpm))*(60/manifest.metadata.bpm);if($('click').checked)metronome();
+ nextClickIndex=clickTimes.findIndex(t=>t>=position);if(nextClickIndex<0)nextClickIndex=clickTimes.length;if($('click').checked)metronome();
  $('play').textContent='Pause';update();raf=requestAnimationFrame(tick);
 }
 function change(fn){const was=playing;stop();fn();update();if(was)start();}
 function bind(){
  const d=manifest.metadata;
+ const beat=60/d.bpm;clickTimes=d.beatTimes||Array.from({length:Math.ceil(end()/beat)},(_,i)=>i*beat).filter(t=>t<end());
  $('title').textContent=d.title;$('composer').textContent=d.composer;$('seek').max=String(end());
  $('mixer').replaceChildren();$('score').replaceChildren();
  for(const [i,name] of d.voices.entries()){

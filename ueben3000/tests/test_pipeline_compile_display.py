@@ -48,4 +48,19 @@ class CompileDisplay(unittest.TestCase):
   from package_player import layout_images
   with self.assertRaises(ValueError):layout_images(private,self.f.sha,len(l['manifest']['bars']))
   layout_images(private,self.f.sha,len(l['manifest']['bars']),private_preview=True)
+ def test_timing_review_then_pronunciation_and_exact_native_grid(self):
+  p=self.p;j=self.job;claim=p.claim(stages=['compile']);can=prepare_canonical(p,claim)
+  parsed=json.loads(p.artifact(can['parsed_sha']).read_text())
+  issue=do_compile(p,claim,self.f.root,require_timing_review=True);row=p.pending_reviews()[0]
+  self.assertEqual(row['id'],issue);self.assertEqual(p.stage(j,'compile')['state'],'held')
+  plan={'format':'ueben-reviewed-performance-timing-1','source_sha':self.f.sha,'canonical_sha':digest(can),'method':'independent-visual-performance-review','anchors':[[str(i),str(i if i<=4 else 4+2*(i-4))] for i in range(9)],'beat_positions':[str(i) for i in range(8)]}
+  a=p.put_artifact(encoded(plan));c=p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));p.resolve(issue,c)
+  inv=({'en/l','en/aa','l','aa'},{'en':1});dic={n:{'la':['en/l','en/aa']} for n in prep.MANIFEST['assignments'].values()}
+  with patch.object(prep,'inventory',return_value=inv),patch.object(prep,'dictionaries',return_value=dic):
+   issue=do_compile(p,p.claim(stages=['compile']),self.f.root,require_timing_review=True);row=p.pending_reviews()[0];self.assertEqual(row['id'],issue)
+   data={'format':'ueben-reviewed-pronunciations-1','source_sha':self.f.sha,'canonical_sha':digest(can),'profile_sha':digest(native_profile()),'method':'independent-pronunciation-review','pronunciations':{n['id']:{'language':'en','confirmed':True,'phonemes':['en/l','en/aa'],'nucleus':1} for part in parsed['parts'] for n in part['notes']}}
+   a2=p.put_artifact(encoded(data));c2=p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a2}));p.resolve(issue,c2)
+   do_compile(p,p.claim(stages=['compile']),self.f.root,require_timing_review=True);out=dependency(p,j,'compile');job=json.loads(p.artifact(out['native_job_sha']).read_text());metadata=json.loads(p.artifact(out['metadata_sha']).read_text())
+   self.assertEqual(out['performance_timing_sha'],a);self.assertEqual(metadata['starts'],[0.,4.,12.]);self.assertEqual(metadata['beatTimes'],[0.,1.,2.,3.,4.,6.,8.,10.]);self.assertEqual(job['frames_total'],round(12*44100/512))
+   proof=json.loads(p.artifact(job['review_sha256']).read_text());self.assertEqual(proof['performance_timing_sha'],a)
 if __name__=='__main__':unittest.main()

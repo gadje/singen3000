@@ -25,11 +25,11 @@ function playCues(plan,at,rate,play){
   play(at,noteLength,440*2**((plan.note-69)/12),.17,false)
   at+=noteLength+.5
  }
- const step=plan.barLength/(rate*plan.pulses)
+ const start=at,step=plan.barLength/(rate*plan.pulses)
  for(let i=0;i<plan.pulses;i++){
-  stages.push({at,text:(i+1)+' / '+plan.pulses})
-  play(at,0,0,0,true,i===0)
-  at+=step
+  const tick=start+(plan.pulseOffsets?plan.pulseOffsets[i]/rate:i*step)
+  stages.push({at:tick,text:(i+1)+' / '+plan.pulses})
+  play(tick,0,0,0,true,i===0)
  }
- return {stages,end:at}
+ return {stages,end:start+plan.barLength/rate}
 }

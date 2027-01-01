@@ -38,6 +38,7 @@ def probe(client,receipt,package,*,chromium=None):
             require(page.locator('#mixer input').count()==len(receipt['audio']),'Missing decoded parts')
             require(page.evaluate("buffers.length===manifest.audio.length&&buffers.every(b=>b.duration>0)"),'Audio decode incomplete')
             require(page.locator('#score img').count()>0,'Missing score')
+            require(page.evaluate('()=>!manifest.metadata.beatTimes||JSON.stringify(clickTimes)===JSON.stringify(manifest.metadata.beatTimes)'),'Exact performed metronome grid missing')
             page.locator('#play').click();wait('()=>playing&&current()>.1')
             require(page.evaluate("sources.length===buffers.length&&gains.length===buffers.length&&sources.every(s=>s.playbackRate.value===1)"),'Shared playback nodes missing')
             page.locator('#play').click();require(page.evaluate('!playing&&sources.length===0'),'Pause did not stop sources')

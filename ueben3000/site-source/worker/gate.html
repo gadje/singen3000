@@ -33,7 +33,7 @@ async function openMusic(session){
   const base=new TextDecoder().decode(await read('member.html'))
   const encode=x=>JSON.stringify(x).replaceAll('<','\\u003c')
   const count=d.starts.length-1
-  const fields={title:d.title,composer:d.composer,parts:d.voices.length,bpm:d.bpm,count,initial:Math.min(count,5),voices:encode(d.voices),music:encode(d.music),starts:encode(d.starts),printedBars:encode(d.printedBars),marks:encode(d.marks),audio:encode(d.audio.map(s=>'data:audio/mpeg;base64,'+s)),scores:encode(d.scores.map(([img,x])=>[img,x.map(v=>49+493*v)]))}
+  const fields={title:d.title,composer:d.composer,parts:d.voices.length,bpm:d.bpm,count,initial:Math.min(count,5),voices:encode(d.voices),music:encode(d.music),starts:encode(d.starts),printedBars:encode(d.printedBars),beatTimes:encode(d.beatTimes??null),marks:encode(d.marks),audio:encode(d.audio.map(s=>'data:audio/mpeg;base64,'+s)),scores:encode(d.scores.map(([img,x])=>[img,x.map(v=>49+493*v)]))}
   return base.replace(/@@(\w+)@@/g,(_,name)=>fields[name])
  }
  let html

@@ -35,10 +35,11 @@ jobs:
           cd site-integration
           npm ci --no-audit --no-fund
           node tests/build-preview-script.mjs
-      - name: Full original technical fixture, interrupted recovery and existing member browser regression
+      - name: Exact performance clock, variable-timing fixture and member browser regression
         env:
           UEBEN_BROWSER_TEST: '1'
           PYTHONPATH: '.:tests'
         working-directory: ueben3000
         run: |
-          "$RUNNER_TEMP/preview-venv/bin/python" -m unittest tests/test_pipeline_preview.py
+          node site-integration/tests/performance-clock.mjs
+          "$RUNNER_TEMP/preview-venv/bin/python" -m unittest tests/test_performance_timing.py tests/test_pipeline_compile_display.py tests/test_pipeline_preview.py
