@@ -409,3 +409,21 @@ job is built. Invalid phone selections become a new source-bound held review
 with the prior rejected artifact and reason; repair does not reset or discard
 the earlier score, timing or divisi corrections. The private preview adapter
 must explicitly set and match the pinned owner-private origin before use.
+
+### Adaptive notation gap detection
+
+For a new score with no prior corrections or expanded scope, acquire the
+independent base readings across systems before costly localized rereads.
+Keep the same semantic pass IDs and immutable source crops: completed
+responses are never bought twice. Stop the initial scan at a budget limit
+or a suspected independent voice, since later staff scopes could change.
+A source-bound per-system report names each disputed/missing bar and lane,
+classifies diagnostic issues (duration/rhythm, tie/arc, shared notehead,
+independent voice, pitch/clef, lyric, layout/coverage or unknown), and links
+the exact independent readings. It is an aid to routing and review, not a
+verification receipt. Valid agreeing cells are retained, and targeted
+rereading is confined to disputed passages. Newly discovered independent
+voices still require source-bound scope evidence before extending the
+voice map; never assume missing music is silence or flatten a second line.
+No-paid continuations do not initiate scans; the budget gate, tie continuity,
+independent exact source review and publication gates remain mandatory.

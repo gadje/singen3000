@@ -43,7 +43,7 @@ class NotationPipeline(unittest.TestCase):
   p=OpenAIProvider(allow_remote=True,budget_usd=1,max_calls=20,max_output_tokens=1024,request=mock);p.bind_pipeline(self.p,self.claim);p.start_journal(self.root/name);return p
  def test_localizes_only_disagreement_and_keeps_draft_unverified(self):
   self.assertIsNone(do_transcribe(self.p,self.claim,self.provider('journal')));self.assertEqual(self.p.stage(self.job,'transcribe')['state'],'done')
-  self.assertEqual(self.calls,[(SOL,[1],list('SATB')),(SOL,[1],list('SATB')),(ASTRA,[1],['S']),(ASTRA,[1],['S']),(SOL,[2],list('SATB')),(SOL,[2],list('SATB'))])
+  self.assertEqual(self.calls,[(SOL,[1],list('SATB')),(SOL,[1],list('SATB')),(SOL,[2],list('SATB')),(SOL,[2],list('SATB')),(ASTRA,[1],['S']),(ASTRA,[1],['S'])])
   d=dependency(self.p,self.job,'transcribe');self.assertFalse(d['score_verified']);self.assertEqual(len(d['chunks']),2);self.assertEqual(self.p.stage(self.job,'verify')['state'],'pending')
  def test_independent_reference_blocks_mismatch_then_revalidates_dot_correction(self):
   import copy
@@ -79,7 +79,14 @@ class NotationPipeline(unittest.TestCase):
   self.assertEqual(self.calls.count((SOL,'geometry',list('SATB'))),2)
   self.assertEqual([x for x in self.calls if x[0]==ASTRA],[(ASTRA,[1],['S'])]*2)
  def test_unresolved_region_holds_and_no_duplicate_spend_on_review(self):
-  issue=do_transcribe(self.p,self.claim,self.provider('journal',fail_local=True));self.assertIsNotNone(issue);self.assertEqual(self.p.stage(self.job,'transcribe')['state'],'held');self.assertEqual(len(self.calls),4)
+  issue=do_transcribe(self.p,self.claim,self.provider('journal',fail_local=True));self.assertIsNotNone(issue);self.assertEqual(self.p.stage(self.job,'transcribe')['state'],'held');self.assertEqual(len(self.calls),6)
+  evidence=json.loads(self.p.artifact(self.p.pending_reviews()[0]['evidence_sha']).read_text());reports=[]
+  for h in evidence['artifacts']:
+   raw=self.p.artifact(h).read_bytes()
+   if raw.startswith(b'{'):
+    obj=json.loads(raw)
+    if obj.get('format')=='ueben-notation-gap-scan-1':reports.append(obj)
+  self.assertEqual(len(reports),2);self.assertEqual(sorted(len(r['gaps']) for r in reports),[0,1]);self.assertEqual(next(r for r in reports if r['gaps'])['gaps'][0]['lane'],'S')
   row=self.p.pending_reviews()[0];layout=dependency(self.p,self.job,'layout');ch=layout['chunks'][0];spec=ch['spec'];draft=norm(spec,{'bars':[{'bar':1,'lanes':[{'lane':l,'events':[{'p':[{'S':'C5','A':'E4','T':'G4','B':'C3'}[l]],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]} for l in spec['lanes']]}],'issues':[]});a=self.p.put_artifact(encoded({'format':'ueben-notation-correction-1','source_sha':self.sha,'crop_sha':ch['crop_sha'],'draft':draft,'method':'independent-visual-source-review'}));c=self.p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));self.p.resolve(issue,c);self.claim=self.p.claim(stages=['transcribe']);self.assertIsNone(do_transcribe(self.p,self.claim,self.provider('journal2',fail_local=True)));self.assertEqual(len(self.calls),6)
  def test_polyphony_scope_keeps_existing_passes_and_separate_rhythms(self):
   from pipeline_notation import polyphony_layout,validate_polyphony_plan
@@ -87,6 +94,8 @@ class NotationPipeline(unittest.TestCase):
   issue=do_transcribe(self.p,self.claim,self.provider('journal',disagree=False,polyphonic=True))
   self.assertIsNotNone(issue);self.assertEqual(len(self.calls),2) # no wasted monophonic Astra
   base=dependency(self.p,self.job,'layout');row=self.p.pending_reviews()[0]
+  evidence=json.loads(self.p.artifact(row['evidence_sha']).read_text());self.assertIn(self.sha,evidence['artifacts'])
+  request=next(json.loads(self.p.artifact(h).read_text()) for h in evidence['artifacts'] if self.p.artifact(h).read_bytes().startswith(b'{') and json.loads(self.p.artifact(h).read_text()).get('format')=='ueben-independent-voice-scope-request-1');self.assertEqual(request['all_system_crop_shas'],[c['crop_sha'] for c in base['chunks']]);self.assertEqual(request['affected_cells'][0]['lane'],'B')
   plan={'format':'ueben-polyphony-scope-1','source_sha':self.sha,'crop_sha':base['chunks'][0]['crop_sha'],'method':'independent-visual-source-review','lanes':[{'parent':'B','lane':'Bsolo','part':'B1','label':'Bass solo','role':'upper-solo-lower-chorus','bars':[1]}]}
   bad=copy.deepcopy(plan);bad['lanes'][0]['part']='B'
   with self.assertRaises(ValueError):validate_polyphony_plan(base,bad)

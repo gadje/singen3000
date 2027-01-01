@@ -242,10 +242,83 @@ def reported_polyphony(reading):
         detail=issue.get('detail','')
         if not isinstance(detail,str):continue
         detail=detail.lower()
-        if 'rhythm' in detail and ('independent' in detail or 'overlap' in detail):
+        if gap_kind(detail)=='independent-voice':
             n,l=issue.get('bar'),issue.get('lane')
             if type(n) is int and isinstance(l,str):result.add((n,l))
     return result
+
+def gap_kind(detail):
+    """Diagnostic routing only: no model-supplied label establishes truth."""
+    d=detail.lower()
+    if ('rhythm' in d and ('independent' in d or 'overlap' in d)) or 'polyphon' in d or 'multiple voices' in d:return 'independent-voice'
+    if 'tie' in d or 'slur' in d:return 'tie-or-arc'
+    if 'unison' in d or 'duplicate' in d:return 'shared-notehead'
+    if 'duration' in d or 'tuplet' in d or 'rhythm' in d or 'meter' in d:return 'duration-or-rhythm'
+    if 'lyric' in d or 'syllab' in d or 'apostrophe' in d:return 'lyric'
+    if 'pitch' in d or 'accidental' in d or 'clef' in d:return 'pitch-or-clef'
+    if 'geometry' in d or 'staff' in d or 'measure count' in d or 'lane count' in d:return 'layout-or-coverage'
+    return 'unclassified'
+
+def paired_gap_report(spec,passes,hashes):
+    """Exact per-cell coverage and typed diagnostic, without changing notes.
+
+    Use structured in-scope issues and deterministic validation failures.
+    Raw details remain in their content-addressed source passes; this report
+    does not treat arbitrary model text as an instruction or approve a score.
+    """
+    agreed=parent_grid(spec,passes)
+    cells=[parent_cells(spec,p) for p in passes]
+    result=[]
+    for bar in spec['bars']:
+        n=bar['bar']
+        for lane in spec['lanes']:
+            key=(n,lane)
+            if key in agreed:continue
+            kinds=set()
+            for k,reading in enumerate(passes):
+                raw=reading.get('raw')
+                if not isinstance(raw,dict):kinds.add('layout-or-coverage');continue
+                for issue in raw.get('issues',[]) if isinstance(raw.get('issues'),list) else []:
+                    if isinstance(issue,dict) and issue.get('bar')==n and issue.get('lane') in (None,lane) and isinstance(issue.get('detail'),str):kinds.add(gap_kind(issue['detail']))
+                if key not in cells[k]:
+                    # Classify exact local validator failures, not guessed notes.
+                    try:
+                        b=next(b for b in raw['bars'] if b['bar']==n)
+                        c=next(c for c in b['lanes'] if c['lane']==lane)
+                        if any(isinstance(e,dict) and isinstance(e.get('p'),list) and len(e['p'])!=len(set(e['p'])) for e in c['events']):kinds.add('shared-notehead')
+                        norm({**spec,'bars':[bar],'lanes':[lane]}, {'bars':[{'bar':n,'lanes':[c]}],'issues':[]})
+                    except InvalidDraft as e:kinds.add(gap_kind(str(e)))
+                    except (ValueError,TypeError,KeyError,StopIteration,AttributeError):kinds.add('layout-or-coverage')
+            if all(key in x for x in cells) and cells[0][key]!=cells[1][key]:
+                kinds.add('independent-reading-disagreement')
+            if not kinds:kinds.add('unclassified')
+            result.append({'bar':n,'lane':lane,'kinds':sorted(kinds),'next':'source-scope-review' if 'independent-voice' in kinds else 'targeted-staff-reread'})
+    return {'format':'ueben-notation-gap-scan-1','source_sha':spec['source_sha256'],'crop_sha':spec['crop_sha256'],'pass_hashes':hashes,'agreed_cells':len(agreed),'total_cells':len(spec['bars'])*len(spec['lanes']),'gaps':result}
+
+def preacquire_system_pairs(reader,base):
+    """Read independent systems before expensive targeted Astra passes.
+
+    Stop at a budget cap or suspected new independent voice: the latter may
+    change later lane scopes, so do not pay for known-inadequate base reads.
+    Preserve existing semantic pass IDs and prompts for exact crash recovery.
+    This is planning/diagnostics only; localized and reference gates remain.
+    """
+    p=reader.p; reports=[]
+    for i,chunk in enumerate(base['chunks'],1):
+        spec=chunk['spec'];raw=p.artifact(chunk['crop_sha']).read_bytes()
+        passes=[];hashes=[]
+        try:
+            for k in (1,2):
+                r,h=reader.read(spec,raw,SOL,f'system:{i}:sol:{k}');passes.append(r);hashes.append(h)
+        except ProviderBudgetStop:
+            # Do not repeat count preflights or reuse an unfinished pass lease.
+            # Already committed responses remain available via PassReader.
+            reader.provider=None
+            break
+        report=paired_gap_report(spec,passes,hashes)
+        reports.append(p.put_artifact(encoded(report)))
+        if any('independent-voice' in g['kinds'] for g in report['gaps']):break
+    return reports
 
 def reviewed_rest(target):
     return [{'p':[],'n':target['quarters_numerator'],'d':target['quarters_denominator'],'l':None,'sy':None,'ts':[],'te':[],'u':False}]
@@ -461,6 +534,12 @@ def do_transcribe(p,claim,provider):
     receive_notation_correction(p,claim,base)
     layout=polyphony_layout(p,claim['job'],base)
     plan=json.loads(p.artifact(layout['polyphony_scope_sha']).read_text()) if 'polyphony_scope_sha' in layout else None
+    # New scores can identify independent trouble spots before spending on
+    # localized retries. Existing corrections/expanded scopes and no-paid
+    # continuation retain their exact prior processing order.
+    scan=[]
+    if provider is not None and plan is None and not p.db.execute('SELECT 1 FROM notation_corrections WHERE job=?',(claim['job'],)).fetchone():
+        scan=preacquire_system_pairs(reader,base)
     for i,(original,chunk) in enumerate(zip(base['chunks'],layout['chunks']),1):
         corrected,review_sha=retained_correction(p,claim,chunk,base=original,plan=plan)
         try:
@@ -481,7 +560,7 @@ def do_transcribe(p,claim,provider):
             suffix=[x['crop_sha'] for x in layout['chunks'][i-1:]]
             prefix=p.put_artifact(encoded({'format':'ueben-review-prefix-1','layout_sha':layout_sha,'records':records}))
             budget_scope=p.put_artifact(encoded({'format':'ueben-notation-budget-review-1','layout_sha':layout_sha,'source_sha':layout['source_sha'],'reviewable_crop_shas':suffix,'prefix_sha':prefix}))
-            objects=[chunk['crop_sha'],scope,*h,layout_sha,budget_scope,prefix]
+            objects=[chunk['crop_sha'],scope,*h,layout_sha,budget_scope,prefix,*scan]
             # Bound exact raw evidence conservatively for base64 transport.
             used=sum(p.artifact(x).stat().st_size for x in set(objects))
             known=p.artifact(layout['source_sha']).stat().st_size
@@ -494,7 +573,31 @@ def do_transcribe(p,claim,provider):
             return hold(p,claim,'Authorized API budget reached before generation; review exact source crop without increasing spend',objects)
         if result is None:
             scope=p.put_artifact(encoded({'format':'ueben-notation-review-scope-1','spec':chunk['spec'],'base_spec':original['spec'],'polyphony_scope_sha':layout.get('polyphony_scope_sha')}))
-            return hold(p,claim,'Unresolved localized notation; inspect exact source crop and independent readings',[chunk['crop_sha'],scope,*h])
+            objects=[chunk['crop_sha'],scope,*h,*scan]
+            # If independently timed voices were discovered, the reviewer
+            # needs the *whole source scope* to map entries and exits in one
+            # pass. Do not send only a single bar and repeatedly discover the
+            # same missing voice. Raw model assertions cannot assign a lane.
+            reports=[json.loads(p.artifact(x).read_text()) for x in scan]
+            detected=[g for r in reports if r['crop_sha']==chunk['crop_sha'] for g in r['gaps'] if 'independent-voice' in g['kinds']]
+            if not detected:
+                for x in h:
+                    r=json.loads(p.artifact(x).read_text())
+                    if isinstance(r,dict):
+                        detected.extend({'bar':n,'lane':l,'kinds':['independent-voice'],'next':'source-scope-review'} for n,l in sorted(reported_polyphony(r)) if l in original['spec']['lanes'] and n in {b['bar'] for b in original['spec']['bars']})
+            if detected:
+                layout_sha=p.put_artifact(encoded(base))
+                diagnostic=p.put_artifact(encoded({'format':'ueben-independent-voice-scope-request-1','source_sha':base['source_sha'],'layout_sha':layout_sha,'anchor_crop_sha':chunk['crop_sha'],'affected_cells':detected,'all_system_crop_shas':[c['crop_sha'] for c in base['chunks']],'previous_scope_sha':layout.get('polyphony_scope_sha')}))
+                objects.extend([layout_sha,diagnostic]);size=sum(p.artifact(x).stat().st_size for x in set(objects))
+                # Prefer the exact original PDF over dozens of crop images;
+                # if it is too large, include as many exact crops as fit.
+                candidates=[base['source_sha'],*[c['crop_sha'] for c in base['chunks'] if c['crop_sha']!=chunk['crop_sha']]]
+                for x in candidates:
+                    n=p.artifact(x).stat().st_size
+                    if size+n<=5*1024*1024:
+                        objects.append(x);size+=n
+                        if x==base['source_sha']:break
+            return hold(p,claim,'Unresolved localized notation; inspect exact source crop and independent readings',objects)
         records.append({'spec':chunk['spec'],'agreed':result,'pass_hashes':h,'correction_sha':review_sha})
     if not full_tie_consensus(records):
         conflicts=boundary_conflicts(records);require(conflicts,'Unexplained tie continuity discrepancy')
