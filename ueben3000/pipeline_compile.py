@@ -5,6 +5,7 @@ complete the compile stage: exact runtime/phoneme and timeline verification
 must follow. No divisi is guessed using pitch ordering or harmony.
 """
 import tempfile,json
+from fractions import Fraction
 from pathlib import Path
 from pipeline import require,digest,tx
 from pipeline_intake import encoded
@@ -13,24 +14,61 @@ from gpt_score import musicxml_and_mapping,validate_manifest
 from job_format import PARTS
 from score_xml import score
 
-def canonicalize(layout,verified,split=None):
+def combine_disjoint_streams(streams):
+    """Merge explicit same-voice source streams, preserving every note.
+
+    Different source lanes may feed one approved voice at different times
+    (e.g. a lower voice is notated separately only for an independent rhythm).
+    No simultaneous notes, unreviewed duplicate or inferred voice is allowed.
+    """
+    notes=[];lengths=set()
+    for events in streams:
+        at=Fraction()
+        for e in events:
+            dur=Fraction(e['quarters_numerator'],e['quarters_denominator']);require(dur>0,'Invalid source duration')
+            if e['pitch'] is not None:notes.append((at,at+dur,e))
+            at+=dur
+        lengths.add(at)
+    require(len(lengths)==1,'Merged voice source bars differ in duration')
+    total=next(iter(lengths));notes.sort(key=lambda x:x[0]);out=[];cursor=Fraction()
+    def rest(d):
+        return {'kind':'rest','pitch':None,'quarters_numerator':d.numerator,'quarters_denominator':d.denominator,'lyric':None,'syllabic':None,'tie_start':False,'tie_stop':False,'uncertain':False}
+    for a,b,e in notes:
+        require(a>=cursor,'Explicit shared render voice has overlapping source notes')
+        if a>cursor:out.append(rest(a-cursor))
+        out.append(e);cursor=b
+    if cursor<total:out.append(rest(total-cursor))
+    return out
+
+def canonicalize(layout,verified,split=None,merges=None):
     require(layout['format']=='ueben-pipeline-layout-1' and verified['format']=='ueben-pipeline-verified-notation-1' and verified['score_verified'] is True and verified['source_sha']==layout['source_sha'] and verified['layout_sha']==digest(layout),'Missing verified source notation')
     m=json.loads(json.dumps(layout['manifest']));bars=[b for c in verified['chunks'] for b in c['agreed']['bars']];require([b['bar'] for b in bars]==[b['bar'] for b in m['bars']],'Canonical bar coverage differs')
-    original={l['lane']:l for l in m['lanes']};split=split or {};require(set(split)<=set(original),'Unknown divided source lane')
+    original={l['lane']:l for l in m['lanes']};split=split or {};merges=merges or {}
+    require(set(split)<=set(original) and isinstance(merges,dict),'Unknown divided source lane or merge')
     voices={};render_lanes=[]
     for lane,l in original.items():
         data=split.get(lane)
-        if data is None: voices[lane]=[l];render_lanes.append(l);continue
+        if data is None: voices[lane]=[l];continue
         require(set(data)=={'voices','events'} and isinstance(data['voices'],list) and len(data['voices'])>=2,'Explicit divided voices missing')
         assigned=[]
         for v in data['voices']:
             require(set(v)=={'lane','part','label'} and v['part'] in PARTS,'Invalid explicit divided voice')
-            v={**v,'written_to_sounding_octaves':l['written_to_sounding_octaves']};assigned.append(v);render_lanes.append(v)
+            v={**v,'written_to_sounding_octaves':l['written_to_sounding_octaves']};assigned.append(v)
+        require(len({v['part'] for v in assigned})==len(assigned),'Duplicate render voice within one source lane')
         voices[lane]=assigned
-    require(len({x['lane'] for x in render_lanes})==len(render_lanes) and len({x['part'] for x in render_lanes})==len(render_lanes),'Duplicate rendered voice')
+    by_part={};contributors={}
+    for source,vs in voices.items():
+        for v in vs:
+            prior=by_part.get(v['part'])
+            if prior is not None:require(prior==v,'Shared render part descriptors differ')
+            else:by_part[v['part']]=v;render_lanes.append(v)
+            contributors.setdefault(v['part'],[]).append(source)
+    shared={part:sorted(sources) for part,sources in contributors.items() if len(sources)>1}
+    require(all(isinstance(v,list) and len(v)==len(set(v)) for v in merges.values()) and shared=={k:sorted(v) for k,v in merges.items()},'Duplicate rendered voice requires exact explicit source merge')
+    require(len({x['lane'] for x in render_lanes})==len(render_lanes),'Duplicate rendered lane')
     output=[];seen=set()
     for bar in bars:
-        out={l['lane']:[] for l in render_lanes}
+        out={l['lane']:{source:[] for source in contributors[l['part']]} for l in render_lanes}
         for lane in bar['lanes']:
             name=lane['lane'];vo=voices[name];data=split.get(name)
             for i,e in enumerate(lane['events']):
@@ -42,8 +80,13 @@ def canonicalize(layout,verified,split=None):
                     for a in assignment:require(set(a)=={'pitch','tie_start','tie_stop'} and type(a['tie_start']) is bool and type(a['tie_stop']) is bool and a['pitch'] in (None,*e['p']) and (a['pitch'] is not None or not(a['tie_start'] or a['tie_stop'])),'Divided voice adds unsupported note or tie')
                     require({a['pitch'] for a in assignment if a['pitch'] is not None}==set(e['p']) and {a['pitch'] for a in assignment if a['tie_start']}==set(e['ts']) and {a['pitch'] for a in assignment if a['tie_stop']}==set(e['te']),'Divisi assignment omits or changes source pitch or tie')
                 for v,a in zip(vo,assignment):
-                    pitch=a['pitch'];out[v['lane']].append({'kind':'note' if pitch else 'rest','pitch':pitch,'quarters_numerator':e['n'],'quarters_denominator':e['d'],'lyric':e['l'] if pitch else None,'syllabic':e['sy'] if pitch else None,'tie_start':a['tie_start'],'tie_stop':a['tie_stop'],'uncertain':False})
-        output.append({'bar':bar['bar'],'lanes':[{'lane':l['lane'],'events':out[l['lane']]} for l in render_lanes]})
+                    pitch=a['pitch'];out[v['lane']][name].append({'kind':'note' if pitch else 'rest','pitch':pitch,'quarters_numerator':e['n'],'quarters_denominator':e['d'],'lyric':e['l'] if pitch else None,'syllabic':e['sy'] if pitch else None,'tie_start':a['tie_start'],'tie_stop':a['tie_stop'],'uncertain':False})
+        lines=[]
+        for l in render_lanes:
+            streams=list(out[l['lane']].values())
+            events=streams[0] if len(streams)==1 else combine_disjoint_streams(streams)
+            lines.append({'lane':l['lane'],'events':events})
+        output.append({'bar':bar['bar'],'lanes':lines})
     require(seen=={(l,k) for l,v in split.items() for k in v['events']},'Extra or missing divided events');m['lanes']=render_lanes;validate_manifest(m)
     xml,mapping=musicxml_and_mapping(m,output)
     # The existing strict MusicXML parser catches cross-measure per-voice ties,
@@ -53,10 +96,13 @@ def canonicalize(layout,verified,split=None):
     return xml,mapping,parsed
 
 def prepare_canonical(p,claim,split_sha=None):
-    require(claim['stage']=='compile','Wrong compile stage');p.owned(claim['job'],'compile',claim['token']);layout=polyphony_layout(p,claim['job']);verified=dependency(p,claim['job'],'verify');split=None
+    require(claim['stage']=='compile','Wrong compile stage');p.owned(claim['job'],'compile',claim['token']);layout=polyphony_layout(p,claim['job']);verified=dependency(p,claim['job'],'verify');split=None;merges=None
     if split_sha is not None:
-        r=json.loads(p.artifact(split_sha).read_text());require(set(r)=={'format','source_sha','verified_sha','assignments','method'} and r['format']=='ueben-verified-divisi-assignments-1' and r['source_sha']==verified['source_sha'] and r['verified_sha']==digest(verified) and r['method']=='independent-visual-source-review','Unverified divided voice assignment');split=r['assignments']
-    xml,mapping,parsed=canonicalize(layout,verified,split);return {'source_sha':verified['source_sha'],'verified_sha':digest(verified),'musicxml_sha':p.put_artifact(xml),'mapping_sha':p.put_artifact(encoded(mapping)),'parsed_sha':p.put_artifact(encoded(parsed)),'split_sha':split_sha}
+        r=json.loads(p.artifact(split_sha).read_text())
+        common={'format','source_sha','verified_sha','assignments','method'}
+        require((set(r)==common and r['format']=='ueben-verified-divisi-assignments-1' or set(r)==common|{'merges'} and r['format']=='ueben-verified-divisi-assignments-2') and r['source_sha']==verified['source_sha'] and r['verified_sha']==digest(verified) and r['method']=='independent-visual-source-review','Unverified divided voice assignment')
+        split=r['assignments'];merges=r.get('merges')
+    xml,mapping,parsed=canonicalize(layout,verified,split,merges);return {'source_sha':verified['source_sha'],'verified_sha':digest(verified),'musicxml_sha':p.put_artifact(xml),'mapping_sha':p.put_artifact(encoded(mapping)),'parsed_sha':p.put_artifact(encoded(parsed)),'split_sha':split_sha}
 
 # Bind the pipeline revision to the exact approved code/configuration. Runtime
 # graph bytes are checked separately by the native worker before synthesis.
@@ -102,7 +148,7 @@ def _compile_inputs(p,claim,split_sha,pron_sha,timing_sha):
         c=json.loads(p.artifact(h).read_text());issue=p.db.execute('SELECT * FROM review_outbox WHERE id=?',(c['issue_id'],)).fetchone()
         require(issue is not None and issue['job']==j and issue['stage']=='compile' and issue['status']=='resolved' and issue['correction_sha']==h,'Invalid exact compile correction')
         a=c['artifact_sha'];v=json.loads(p.artifact(a).read_text())
-        kind={'ueben-verified-divisi-assignments-1':'split','ueben-reviewed-pronunciations-1':'pronunciation','ueben-reviewed-performance-timing-1':'timing','ueben-fixed-performance-timing-1':'timing'}.get(v.get('format'))
+        kind={'ueben-verified-divisi-assignments-1':'split','ueben-verified-divisi-assignments-2':'split','ueben-reviewed-pronunciations-1':'pronunciation','ueben-reviewed-performance-timing-1':'timing','ueben-fixed-performance-timing-1':'timing'}.get(v.get('format'))
         require(kind is not None and inputs[kind] in (None,a),'Conflicting compile correction kind')
         evidence=json.loads(p.artifact(issue['evidence_sha']).read_text())
         expected={'split':'Explicit source-bound divided voice assignment needed','pronunciation':'Source-bound pronunciation review needed; dictionary suggestions are not approval','timing':'Source-bound performance timing review required; no silent flattening of score markings'}[kind]
@@ -122,8 +168,14 @@ def do_compile(p,claim,models,*,split_sha=None,pron_sha=None,timing_sha=None,req
     # an infrastructure failure. Preserve exact source/verified chord heads.
     divided=[c for c in verified['chunks'] if any(len(e['p'])>1 for b in c['agreed']['bars'] for l in b['lanes'] for e in l['events'])]
     if divided and split_sha is None:
-        crops=[c['spec']['crop_sha256'] for c in divided[:98]]
-        return hold(p,claim,'Explicit source-bound divided voice assignment needed',[p.put_artifact(encoded(verified)),*crops])
+        evidence=[p.put_artifact(encoded(verified)),p.put_artifact(encoded(layout))]
+        size=sum(p.artifact(h).stat().st_size for h in evidence)
+        for h in [layout['source_sha'],*[c['spec']['crop_sha256'] for c in divided]]:
+            n=p.artifact(h).stat().st_size
+            if size+n>5*1024*1024:continue
+            evidence.append(h);size+=n
+            if h==layout['source_sha']:break
+        return hold(p,claim,'Explicit source-bound divided voice assignment needed',evidence)
     canonical=prepare_canonical(p,claim,split_sha)
     rights=dependency(p,claim['job'],'rights');require(rights['source_sha']==canonical['source_sha'] and rights['private_render_permission'] is True,'Private render permission missing')
     source=p.artifact(canonical['source_sha']);xml=p.artifact(canonical['musicxml_sha']);mapping=json.loads(p.artifact(canonical['mapping_sha']).read_text())

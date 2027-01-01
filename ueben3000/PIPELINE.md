@@ -392,3 +392,12 @@ remain unchanged, and the added lane must be silent before the new reviewed
 anchor. The exact current source crop is independently corrected in the new
 expanded scope; previous corrected drafts are extended only by source-reviewed
 silence. Both original and extended scope identities remain content-addressed.
+
+Explicit divided-voice review may merge independently notated source lanes
+into the same approved numbered rendering voice only with a source-bound
+merge declaration listing all contributors, identical destination label,
+part and octave, and nonoverlapping exact note times. Silence from either
+source does not suppress the other; no simultaneous notes are deduplicated.
+Canonical parsing still verifies ties, durations and the final exact voice
+grid. This permits an independently timed lower voice on a brief passage
+to use the same numbered voice as chordal divisi elsewhere.
