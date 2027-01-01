@@ -35,7 +35,7 @@ jobs:
           cd site-integration
           npm ci --no-audit --no-fund
           node tests/build-preview-script.mjs
-      - name: Full original technical fixture to private browser and publication readback
+      - name: Full original technical fixture to CSP-protected browser and publication readback
         env:
           UEBEN_BROWSER_TEST: '1'
           PYTHONPATH: '.:tests'
