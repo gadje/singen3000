@@ -369,3 +369,19 @@ supersedes the prior correction, preserving its original hash in history.
 Cross-system boundary discrepancies are reported with both exact adjacent
 source crops, lane, outgoing/incoming pitch sets and retained readings. The
 full tie gate is still mandatory after correction.
+
+### Isolated no-paid continuation on Fly
+
+After a capped private score trial stops, subsequent source-review,
+verification, compile, display, native render, audio QA and package work can
+boot the same existing encrypted volume without ever attaching an API key.
+The isolated ledger may use only settled exact retained responses or
+source-bound manual corrections. The entire paid-reservation and budget
+journal must remain unchanged, and the original unrelated native queue rows
+are checked before and after the invocation. No other source or production
+publication is enabled. Rendering starts only after verified compile and
+display and a free-space check against the actual expected PCM size.
+Owner-private preview remains explicitly disabled until its hosted interface
+is verified. The orchestrator restores the exact original stopped image and
+configuration and checks stable secret metadata unchanged. The example
+workflow stays inactive until an actual trial is restored and ready.

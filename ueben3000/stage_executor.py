@@ -17,7 +17,8 @@ from stage_services import parse,ORIGIN
 from worker import exclusive
 
 STAGES={'source','rights','layout','transcribe','verify','compile','display','render','audio_qa','package','stage_player'}
-def tick(p,runner,relay,dot_public,worker_private,*,limit=16):
+def tick(p,runner,relay,dot_public,worker_private,*,limit=16,stages=None):
+    stages=STAGES if stages is None else set(stages);require(stages<=STAGES,'Unexpected stage scope')
     require(type(limit) is int and 1<=limit<=32,'Bounded stage work required')
     result=Counter();p.expire()
     def sync():
@@ -32,6 +33,7 @@ def tick(p,runner,relay,dot_public,worker_private,*,limit=16):
     # Actual native/preview reconciliation adopts exact completed outputs,
     # never guesses that an expired lease means the old operation failed.
     rows=p.db.execute("SELECT job,stage FROM pipeline_stage WHERE state='reconcile' AND stage IN ('render','stage_player') ORDER BY job,stage LIMIT ?",(min(4,max(1,limit//4)),)).fetchall()
+    rows=[row for row in rows if row['stage'] in stages]
     for row in rows:
         try:
             if row['stage']=='render':runner.reconcile_render(row['job'])
@@ -39,7 +41,7 @@ def tick(p,runner,relay,dot_public,worker_private,*,limit=16):
             result['reconciled']+=1
         except Exception:result['reconciliation_pending']+=1
     for _ in range(limit-len(rows)):
-        step=runner.run_one(STAGES)
+        step=runner.run_one(stages)
         if step is None:break
         result[step['state']]+=1
     sync()

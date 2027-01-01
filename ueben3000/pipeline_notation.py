@@ -53,7 +53,7 @@ class PassReader:
         row=p.db.execute('SELECT scope_sha,artifact_sha FROM notation_passes WHERE job=? AND stage=? AND pass_id=?',(c['job'],c['stage'],pass_id)).fetchone()
         if row:
             require(row['scope_sha']==scope,'Stable pass identity conflict');return json.loads(p.artifact(row['artifact_sha']).read_text()),row['artifact_sha']
-        require(self.provider is not None,'No authorized provider or retained pass')
+        if self.provider is None:raise ProviderBudgetStop('No authorized provider or retained pass; exact visual review only')
         # The real provider is bound by the caller to this exact lease and
         # private budget. It can recover a settled response after a crash.
         recovered=self.provider.recover_pass(model,prompt,spec,raw,schema,pass_id,layout=layout)
