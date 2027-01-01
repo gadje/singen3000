@@ -80,8 +80,33 @@ class BootstrapRelay:
         except urllib.error.HTTPError as ex:raise RuntimeError('History bootstrap HTTP '+str(ex.code)) from None
         if action=='fetch':require(ishash(h) and sha(data)==h,'Envelope corrupted');return data
         v=json.loads(data);require(v.get('id')==ident and ishash(v.get('envelope_sha')),'Bootstrap receipt differs');return v
+    def pending(self):
+        url=self.base+'?action=pending';headers={'User-Agent':'Ueben3000HistoryBootstrap/1.0','Authorization':'Bearer '+self.secret,'Accept':'application/json'}
+        if self.platform_token:headers['OAI-Sites-Authorization']='Bearer '+self.platform_token
+        try:
+            with self.opener.open(urllib.request.Request(url,headers=headers),timeout=45) as r:
+                require(r.geturl()==url,'Bootstrap redirect prohibited');data=r.read(4097);require(len(data)<=4096,'Pending receipt too large')
+        except urllib.error.HTTPError as ex:raise RuntimeError('History bootstrap pending HTTP '+str(ex.code)) from None
+        result=json.loads(data);offers=result.get('offers');require(isinstance(offers,list) and len(offers)<=2 and all(set(x)=={'id','envelope_sha'} and all(ishash(v) for v in x.values()) for x in offers),'Invalid pending offers');return offers
     def offer(self,ident,raw):
         v=self.call('offer',ident,raw,sha(raw));require(v['envelope_sha']==sha(raw),'Offer differs');return v
     def receive(self,root,ident,private_config,private_pem):
         raw=self.call('fetch',ident);proof=import_history(root,ident,raw,private_config,private_pem)
         receipt=self.call('ack',ident,b'',proof['envelope_sha']);require(receipt['state']=='consumed' and receipt['envelope_sha']==proof['envelope_sha'],'Bootstrap acknowledgement differs');return proof
+
+
+def receive_pending(root,relay,private_config,private_pem):
+    """Resume exact previously imported receipt or accept one authorized offer."""
+    db=connect(Path(root))
+    try:
+        db.execute('CREATE TABLE IF NOT EXISTS drive_bootstrap_receipt (singleton INTEGER PRIMARY KEY CHECK(singleton=1), transfer_id TEXT NOT NULL, envelope_sha TEXT NOT NULL, seed_sha TEXT NOT NULL)')
+        row=db.execute('SELECT transfer_id,envelope_sha,seed_sha FROM drive_bootstrap_receipt WHERE singleton=1').fetchone()
+    finally:db.close()
+    if row:
+        state=relay.call('status',row[0]);require(state['envelope_sha']==row[1],'Remote receipt differs from private volume')
+        if state['state']=='consumed':return {'id':row[0],'envelope_sha':row[1],'seed_sha':row[2]}
+        require(state['state']=='offered','Unexpected history status');return relay.receive(root,row[0],private_config,private_pem)
+    offers=relay.pending();require(len(offers)==1,'Expected exactly one authorized history offer; reconcile')
+    raw=relay.call('fetch',offers[0]['id']);require(sha(raw)==offers[0]['envelope_sha'],'Pending offer digest changed')
+    proof=import_history(root,offers[0]['id'],raw,private_config,private_pem)
+    receipt=relay.call('ack',proof['id'],b'',proof['envelope_sha']);require(receipt['state']=='consumed' and receipt['envelope_sha']==proof['envelope_sha'],'Bootstrap acknowledgement differs');return proof
