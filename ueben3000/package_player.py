@@ -38,10 +38,10 @@ def checked_png(path):
     return b
 
 
-def layout_images(layout_path,source_sha,count):
+def layout_images(layout_path,source_sha,count,*,private_preview=False):
     layout=read_json(layout_path)
     need(layout.get('format')=='ueben-layout-1' and layout.get('source_sha256')==source_sha,'Score layout must bind exact source hash')
-    need(layout.get('layout_verified') is True and layout.get('distribution_permission_confirmed') is True and isinstance(layout.get('reviewed_by'),str) and layout['reviewed_by'].strip(),'Score layout and distribution permission review required')
+    need(layout.get('layout_verified') is True and (layout.get('distribution_permission_confirmed') is True or (private_preview is True and layout.get('distribution_permission_confirmed') is False and layout.get('private_preview_permission_confirmed') is True)) and isinstance(layout.get('reviewed_by'),str) and layout['reviewed_by'].strip(),'Score layout and explicit permitted use review required')
     systems=layout.get('systems'); need(isinstance(systems,list) and 1<=len(systems)<=500,'Score systems required')
     folder=layout_path.resolve().parent; images=[]; bars=0
     for s in systems:

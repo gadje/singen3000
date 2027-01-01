@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parent
 LIMIT=22*1024*1024;STEM_MAX=20*1024*1024;TOTAL_MAX=160*1024*1024
 def sha(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
-def pack(data,ident,metadata_path,layout_path,destination):
+def pack(data,ident,metadata_path,layout_path,destination,*,private_preview=False):
     data=data.resolve();destination=destination.resolve();need(not destination.exists(),'Use a new private destination')
     with contextlib.closing(sqlite3.connect((data/'queue.sqlite3').as_uri()+'?mode=ro',uri=True)) as db:
         db.row_factory=sqlite3.Row;row=db.execute("SELECT * FROM jobs WHERE id=? AND state='Approved'",(ident,)).fetchone()
@@ -28,7 +28,7 @@ def pack(data,ident,metadata_path,layout_path,destination):
     expected=sorted((i,n['start_frame'],n['end_frame'],n['midi']) for i,p in enumerate(job['parts']) for n in note_grid(p))
     actual=sorted((i,frame(t),frame(t+dur),pitch) for t,dur,i,pitches in meta['music'] for pitch in pitches)
     need(actual==expected,'Player note grid differs from verified render')
-    layout,images=layout_images(layout_path,job['source_sha256'],len(meta['printedBars']))
+    layout,images=layout_images(layout_path,job['source_sha256'],len(meta['printedBars']),private_preview=private_preview)
     need('audio' not in meta,'Unexpected pre-existing audio in metadata')
     metadata={**meta,'scores':images}
     with tempfile.TemporaryDirectory(prefix='.split-package-',dir=destination.parent) as tmp:
@@ -44,7 +44,10 @@ def pack(data,ident,metadata_path,layout_path,destination):
         need(len(raw)<=LIMIT,'Score manifest exceeds independent manifest limit')
         subprocess.run(['node',str(ROOT/'validate_split.mjs')],input=raw,check=True,timeout=60)
         (stage/'manifest.json').write_bytes(raw)
-        receipt={'format':'ueben-player-receipt-split-1','source_sha256':job['source_sha256'],'job_id':ident,'payload_sha256':hashlib.sha256(raw).hexdigest(),'size_bytes':len(raw),'mp3_bitrate_kbps':96,'sample_rate':report['sample_rate'],'samples_per_part':report['samples_per_part'],'layout_sha256':data_sha(layout),'distribution_permission_confirmed':True,'reviewed_by':layout['reviewed_by'],'status':'Prepared, not published','audio':audio}
+        receipt={'format':'ueben-player-receipt-split-1','source_sha256':job['source_sha256'],'job_id':ident,'payload_sha256':hashlib.sha256(raw).hexdigest(),'size_bytes':len(raw),'mp3_bitrate_kbps':96,'sample_rate':report['sample_rate'],'samples_per_part':report['samples_per_part'],'layout_sha256':data_sha(layout),'distribution_permission_confirmed':layout['distribution_permission_confirmed'],'reviewed_by':layout['reviewed_by'],'status':'Prepared, not published','audio':audio}
+        if layout['distribution_permission_confirmed'] is False:
+            need(private_preview is True and layout.get('private_preview_permission_confirmed') is True,'Private-only scope required')
+            receipt['private_preview_only']=True
         write_new(stage/'receipt.json',receipt)
         stage.rename(destination)
     return receipt

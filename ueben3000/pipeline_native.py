@@ -151,8 +151,8 @@ def do_package(p,claim,root):
     with worker.exclusive(root/'worker.lock'),contextlib.closing(worker.connect(root)) as db,tempfile.TemporaryDirectory(dir=p.root) as d:
         row=row_exact(db,ident,job);require(row['state']=='Approved','Native QA approval missing')
         output,report=checked_output(root,row,job,False);exact_candidate(p,output,report,qa)
-        folder=Path(d);layout=materialize_layout(p,claim['job'],folder/'layout');meta=folder/'meta.json';meta.write_bytes(p.artifact(c['metadata_sha']).read_bytes())
-        dest=folder/'package';pack(root,ident,meta,layout,dest);checked(dest)
+        folder=Path(d);layout=materialize_layout(p,claim['job'],folder/'layout',private_preview=True);meta=folder/'meta.json';meta.write_bytes(p.artifact(c['metadata_sha']).read_bytes())
+        dest=folder/'package';pack(root,ident,meta,layout,dest,private_preview=True);checked(dest,private_preview=True)
         items={f.name:p.put_artifact(f.read_bytes()) for f in sorted(dest.iterdir())}
         h=p.put_artifact(encoded({'format':'ueben-pipeline-package-1','source_sha':c['source_sha'],'compile_sha':digest_json(c),'qa_sha':digest_json(qa),'assets':items}))
         receipt(p,claim,h);return h

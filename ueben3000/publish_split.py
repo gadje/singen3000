@@ -7,11 +7,12 @@ HEX=re.compile(r'^[0-9a-f]{64}$')
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*a,**kw):return None
 def sha(raw):return hashlib.sha256(raw).hexdigest()
-def checked(directory):
+def checked(directory,*,private_preview=False):
     raw=(directory/'manifest.json').read_bytes()
     if len(raw)>LIMIT:raise ValueError('Manifest limit exceeded')
     receipt=json.loads((directory/'receipt.json').read_text());m=json.loads(raw)
-    if (receipt.get('format')!='ueben-player-receipt-split-1' or receipt.get('status')!='Prepared, not published' or receipt.get('distribution_permission_confirmed') is not True or receipt.get('mp3_bitrate_kbps')!=96 or receipt.get('payload_sha256')!=sha(raw) or receipt.get('size_bytes')!=len(raw) or receipt.get('audio')!=m.get('audio') or receipt.get('source_sha256')!=m.get('metadata',{}).get('sha256')):
+    permitted=(receipt.get('distribution_permission_confirmed') is True and receipt.get('private_preview_only') is not True) or (private_preview is True and receipt.get('distribution_permission_confirmed') is False and receipt.get('private_preview_only') is True)
+    if (receipt.get('format')!='ueben-player-receipt-split-1' or receipt.get('status')!='Prepared, not published' or not permitted or receipt.get('mp3_bitrate_kbps')!=96 or receipt.get('payload_sha256')!=sha(raw) or receipt.get('size_bytes')!=len(raw) or receipt.get('audio')!=m.get('audio') or receipt.get('source_sha256')!=m.get('metadata',{}).get('sha256')):
         raise ValueError('Receipt does not match exact approved split package')
     subprocess.run(['node',str(ROOT/'validate_split.mjs')],input=raw,check=True,timeout=60)
     total=0

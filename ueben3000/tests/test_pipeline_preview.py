@@ -39,6 +39,15 @@ class PreviewTests(unittest.TestCase):
    self.assertEqual(client.upload(dest)['state'],'ready');self.assertEqual(client.upload(dest)['state'],'ready');self.assertTrue(client.verify(dest)['access_isolated'])
    # A transport check is intentionally not a browser acceptance receipt.
    self.assertEqual(self.p.stage(self.j,'stage_player')['state'],'pending')
+ def test_private_only_candidate_transport_and_publication_denial(self):
+  with serve('preview-server.mjs') as info:
+   client=PreviewClient(info['url'],info['write'],info['read'],local=True);dest=self.fx.f.f.root/'candidate';materialize(self.p,self.j,dest)
+   # Original synthetic fixture; verify private-only receipt handling.
+   path=dest/'receipt.json';r=json.loads(path.read_text());r.update(distribution_permission_confirmed=False,private_preview_only=True);path.write_text(json.dumps(r))
+   from publish_split import checked,submit
+   with self.assertRaises(ValueError):checked(dest)
+   with self.assertRaises(ValueError):submit(dest,'https://example.invalid','1'*64,'2'*64)
+   self.assertEqual(client.upload(dest)['state'],'ready');self.assertTrue(client.verify(dest)['access_isolated'])
  @unittest.skipUnless(os.environ.get('UEBEN_BROWSER_TEST')=='1','Browser acceptance runs in dedicated Chromium CI')
  def test_source_to_preview_and_publication_actual_browser(self):
   with serve('preview-server.mjs') as info,serve('publication-server.mjs') as prod:

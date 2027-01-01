@@ -49,5 +49,15 @@ class PackageSplit(unittest.TestCase):
       receipt=pack(root,ident,meta_path,layout,out)
       self.assertEqual(receipt['mp3_bitrate_kbps'],96);self.assertEqual(len(receipt['audio']),2)
       checked(out);self.assertTrue((out/'part-0.mp3').exists())
+      # A private rehearsal preview carries NO distribution permission.
+      private=json.loads(layout.read_text());private.update(distribution_permission_confirmed=False,private_preview_permission_confirmed=True);layout.write_text(json.dumps(private))
+      private_out=root/'private-package'
+      with self.assertRaises(ValueError):pack(root,ident,meta_path,layout,private_out)
+      r=pack(root,ident,meta_path,layout,private_out,private_preview=True)
+      self.assertIs(r['distribution_permission_confirmed'],False);self.assertIs(r['private_preview_only'],True)
+      checked(private_out,private_preview=True)
+      from publish_split import submit
+      with self.assertRaises(ValueError):checked(private_out)
+      with self.assertRaises(ValueError):submit(private_out,'https://example.invalid','1'*64,'2'*64)
       db.close()
 if __name__=='__main__':unittest.main()

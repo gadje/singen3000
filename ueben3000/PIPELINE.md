@@ -86,7 +86,12 @@ No edits to canonical score or audio solely to make a quality metric pass.
 
 Package preserves aligned stems and images from the same timeline; require
 hashes, exact sample counts, supported player schema, gate/navigation and
-loop/mixer checks. Upload immutable data and atomically change published
+loop/mixer checks.
+A source with private rehearsal permission but no distribution clearance can
+produce an owner-private acceptance package only; this carries an explicit
+private-preview-only receipt and false distribution flag. Preview transport
+accepts that receipt only in its separate owner-private role, while all
+publication clients and the controller continue to reject it. Upload immutable data and atomically change published
 pointer only after all checks; read back and verify the actual published
 revision. Keep the prior pointer/assets until verified; if the publication
 receipt is uncertain, reconcile remote state before retrying. Do not expose

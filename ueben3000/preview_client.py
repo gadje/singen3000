@@ -30,7 +30,7 @@ class PreviewClient:
                 return data
         except urllib.error.HTTPError as e:raise RuntimeError('Preview '+action+' HTTP '+str(e.code)) from None
     def upload(self,directory):
-        directory=Path(directory);raw,r=checked(directory);s,p=r['source_sha256'],r['payload_sha256']
+        directory=Path(directory);raw,r=checked(directory,private_preview=True);s,p=r['source_sha256'],r['payload_sha256']
         def call(a,b=None,ct='application/json',part=None):return json.loads(self.request(a,s,p,b,ct,part))
         def scope(d,state):require(d=={'ok':True,'state':state,'source':s,'package':p},'Preview receipt scope differs')
         state=call('status');require(state.get('state') in ('missing','staging','ready'),'Unknown preview state');scope(state,state['state'])
@@ -42,7 +42,7 @@ class PreviewClient:
             scope(call('finalize',b''),'ready')
         state=call('status');scope(state,'ready');return state
     def verify(self,directory):
-        raw,r=checked(Path(directory));s,p=r['source_sha256'],r['payload_sha256']
+        raw,r=checked(Path(directory),private_preview=True);s,p=r['source_sha256'],r['payload_sha256']
         # The write service role, absent auth and another-package read token
         # must not provide access to private preview assets.
         for auth in ('',self.write,self.ticket(s,'0'*64 if p!='0'*64 else '1'*64)):
@@ -56,13 +56,13 @@ class PreviewClient:
             require(len(actual)==d['bytes'] and sha(actual)==d['sha256'],'Preview stem changed')
         return {'format':'ueben-preview-readback-1','origin':self.site,'source':s,'package':p,'audio':r['audio'],'access_isolated':True}
 
-def materialize(p,job,dest):
+def materialize(p,job,dest,*,private_preview=False):
     a=dependency(p,job,'package');require(a['format']=='ueben-pipeline-package-1','Missing verified package')
     dest=Path(dest);dest.mkdir(mode=0o700)
     for name,h in a['assets'].items():
         require(re.fullmatch(r'(manifest|receipt)\.json|part-\d{1,2}\.mp3',name),'Unexpected package asset')
         (dest/name).write_bytes(p.artifact(h).read_bytes())
-    raw,r=checked(dest);require(r['source_sha256']==a['source_sha'],'Package source differs');return a,r
+    raw,r=checked(dest,private_preview=private_preview);require(r['source_sha256']==a['source_sha'],'Package source differs');return a,r
 
 def stage_player(p,claim,client,playback_probe,*,reconciled=False):
     """Actual readback and browser-control test. The browser test is an
@@ -70,7 +70,7 @@ def stage_player(p,claim,client,playback_probe,*,reconciled=False):
     require(claim['stage']=='stage_player','Wrong preview claim')
     p.owned(claim['job'],'stage_player',claim['token'],reconcile=reconciled)
     with tempfile.TemporaryDirectory(dir=p.root) as tmp:
-        dest=Path(tmp)/'candidate';a,r=materialize(p,claim['job'],dest)
+        dest=Path(tmp)/'candidate';a,r=materialize(p,claim['job'],dest,private_preview=True)
         client.upload(dest);observed=client.verify(dest)
         # Probe must run against this exact authenticated URL/candidate.
         controls=playback_probe(client,r,dest)

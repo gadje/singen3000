@@ -44,4 +44,8 @@ class CompileDisplay(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'crop'):do_display(p,c,a)
   g['systems'][0]['crop_sha']=l['chunks'][0]['crop_sha'];do_display(p,c,p.put_artifact(encoded(g)));self.assertEqual(p.stage(self.job,'display')['state'],'done')
   with self.assertRaisesRegex(ValueError,'distribution'):materialize_layout(p,self.job,self.f.root/'layout')
+  private=materialize_layout(p,self.job,self.f.root/'private-layout',private_preview=True);proof=json.loads(private.read_text());self.assertIs(proof['distribution_permission_confirmed'],False);self.assertIs(proof['private_preview_permission_confirmed'],True)
+  from package_player import layout_images
+  with self.assertRaises(ValueError):layout_images(private,self.f.sha,len(l['manifest']['bars']))
+  layout_images(private,self.f.sha,len(l['manifest']['bars']),private_preview=True)
 if __name__=='__main__':unittest.main()

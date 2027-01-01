@@ -27,12 +27,12 @@ def do_display(p,claim,geometry_sha=None):
     h=p.put_artifact(encoded({'format':'ueben-pipeline-display-1','source_sha':layout['source_sha'],'layout_sha':digest(layout),'geometry_sha':geometry_sha,'systems':systems}))
     receipt(p,claim,h);return h
 
-def materialize_layout(p,job,directory):
+def materialize_layout(p,job,directory,*,private_preview=False):
     d=dependency(p,job,'display');rights=dependency(p,job,'rights')
-    require(rights['source_sha']==d['source_sha'] and rights['distribution_permission'] is True,'Separate distribution permission required before player packaging')
+    require(rights['source_sha']==d['source_sha'] and rights['private_render_permission'] is True and (rights['distribution_permission'] is True or private_preview is True),'Exact private rendering or distribution permission required')
     directory=Path(directory);directory.mkdir(mode=0o700)
     out=[]
     for s in d['systems']:
         f=directory/s['file'];require(f.parent==directory and not f.exists(),'Invalid display output')
         f.write_bytes(checked_png(p.artifact(s['sha256'])));out.append({k:s[k] for k in ('file','sha256','bar_positions')})
-    path=directory/'layout.json';path.write_bytes(encoded({'format':'ueben-layout-1','source_sha256':d['source_sha'],'layout_verified':True,'distribution_permission_confirmed':True,'reviewed_by':'Source-bound independent verification','systems':out}));return path
+    path=directory/'layout.json';path.write_bytes(encoded({'format':'ueben-layout-1','source_sha256':d['source_sha'],'layout_verified':True,'distribution_permission_confirmed':rights['distribution_permission'],'private_preview_permission_confirmed':private_preview is True,'reviewed_by':'Source-bound independent verification','systems':out}));return path
