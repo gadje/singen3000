@@ -1,0 +1,32 @@
+import json,unittest
+from unittest.mock import patch
+from pipeline import digest
+from pipeline_intake import encoded
+from pipeline_notation import do_transcribe,do_verify,dependency
+from pipeline_compile import native_profile,prepare_canonical,do_compile
+from pipeline_display import do_display,materialize_layout
+import score_prepare as prep
+import test_pipeline_notation as fixtures
+
+class CompileDisplay(unittest.TestCase):
+ def setUp(self):
+  self.f=fixtures.NotationPipeline('test_localizes_only_disagreement_and_keeps_draft_unverified');self.f.profile_sha=digest(native_profile());self.f.setUp()
+  f=self.f;p=self.p=f.p;self.job=f.job
+  do_transcribe(p,f.claim,f.provider('journal',disagree=False));d=dependency(p,self.job,'transcribe');l=dependency(p,self.job,'layout')
+  r=p.put_artifact(encoded({'format':'ueben-independent-notation-reference-1','source_sha':f.sha,'layout_sha':digest(l),'method':'independent-visual-source-review','readings':[{'spec':c['spec'],'draft':c['agreed']} for c in d['chunks']]}));do_verify(p,p.claim(stages=['verify']),r)
+ def tearDown(self):self.f.tearDown()
+ def test_compile_scope_and_hold_then_exact_correction(self):
+  p=self.p;claim=p.claim(stages=['compile']);can=prepare_canonical(p,claim)
+  inv=({'en/l','en/aa','l','aa'},{'en':1});dic={n:{'la':['en/l','en/aa']} for n in prep.MANIFEST['assignments'].values()}
+  with patch.object(prep,'inventory',return_value=inv),patch.object(prep,'dictionaries',return_value=dic):
+   issue=do_compile(p,claim,self.f.root);row=p.pending_reviews()[0];self.assertEqual(row['id'],issue);self.assertEqual(p.stage(self.job,'compile')['state'],'held')
+   parsed=json.loads(p.artifact(can['parsed_sha']).read_text());data={'format':'ueben-reviewed-pronunciations-1','source_sha':self.f.sha,'canonical_sha':digest(can),'profile_sha':digest(native_profile()),'method':'independent-pronunciation-review','pronunciations':{n['id']:{'language':'en','confirmed':True,'phonemes':['en/l','en/aa'],'nucleus':1} for part in parsed['parts'] for n in part['notes']}}
+   a=p.put_artifact(encoded(data));correction=p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));p.resolve(issue,correction)
+   do_compile(p,p.claim(stages=['compile']),self.f.root);out=dependency(p,self.job,'compile');job=json.loads(p.artifact(out['native_job_sha']).read_text());self.assertEqual(len(job['parts']),4);self.assertEqual(sum(len(s['notes']) for part in job['parts'] for s in part['syllables']),8)
+ def test_display_rejects_wrong_crop_and_keeps_rights_separate(self):
+  p=self.p;c=p.claim(stages=['display']);l=dependency(p,self.job,'layout');g={'format':'ueben-display-geometry-1','source_sha':self.f.sha,'layout_sha':digest(l),'method':'independent-visual-source-review','systems':[{'crop_sha':x['crop_sha'],'bars':[b['bar'] for b in x['spec']['bars']],'bar_positions':[.1,.9]} for x in l['chunks']]}
+  g['systems'][0]['crop_sha']=g['systems'][1]['crop_sha'];a=p.put_artifact(encoded(g))
+  with self.assertRaisesRegex(ValueError,'crop'):do_display(p,c,a)
+  g['systems'][0]['crop_sha']=l['chunks'][0]['crop_sha'];do_display(p,c,p.put_artifact(encoded(g)));self.assertEqual(p.stage(self.job,'display')['state'],'done')
+  with self.assertRaisesRegex(ValueError,'distribution'):materialize_layout(p,self.job,self.f.root/'layout')
+if __name__=='__main__':unittest.main()

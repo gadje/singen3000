@@ -57,3 +57,64 @@ def prepare_canonical(p,claim,split_sha=None):
     if split_sha is not None:
         r=json.loads(p.artifact(split_sha).read_text());require(set(r)=={'format','source_sha','verified_sha','assignments','method'} and r['format']=='ueben-verified-divisi-assignments-1' and r['source_sha']==verified['source_sha'] and r['verified_sha']==digest(verified) and r['method']=='independent-visual-source-review','Unverified divided voice assignment');split=r['assignments']
     xml,mapping,parsed=canonicalize(layout,verified,split);return {'source_sha':verified['source_sha'],'verified_sha':digest(verified),'musicxml_sha':p.put_artifact(xml),'mapping_sha':p.put_artifact(encoded(mapping)),'parsed_sha':p.put_artifact(encoded(parsed)),'split_sha':split_sha}
+
+# Bind the pipeline revision to the exact approved code/configuration. Runtime
+# graph bytes are checked separately by the native worker before synthesis.
+import hashlib
+import score_prepare as prep
+from pipeline_notation import hold,receipt
+from pipeline_intake import source_manifest
+from job_format import PROFILE,job_id,note_grid
+
+ROOT=Path(__file__).resolve().parent
+def native_profile():
+    names=['runtime/runtime-manifest.json','runtime/preferences.json','runtime/synthesis-quality.json',
+           'runtime/d3_native.py','runtime/native_variance.py','runtime/native_integrity.py',
+           'runtime/rest_cleanup.py','native_render.py','render_job.py','repair_job.py','repair_d3.py',
+           'native_repair.py','score_prepare.py','job_format.py']
+    return {'format':'ueben-native-profile-1','profile':PROFILE,'files':{n:hashlib.sha256((ROOT/n).read_bytes()).hexdigest() for n in names}}
+
+def require_profile(p,job):
+    profile=native_profile();row=p.db.execute('SELECT profile_sha FROM pipeline_jobs WHERE id=?',(job,)).fetchone()
+    require(row is not None and row[0]==digest(profile),'Pipeline revision is not the exact approved native profile')
+    return profile
+
+def _reviewed_pronunciations(p,claim,canonical,pron_sha):
+    if claim.get('correction_sha'):
+        c=json.loads(p.artifact(claim['correction_sha']).read_text())
+        require(c['format']=='ueben-review-correction-1','Invalid compile correction');pron_sha=c['artifact_sha']
+    if pron_sha is None:return None,None
+    d=json.loads(p.artifact(pron_sha).read_text())
+    require(set(d)=={'format','source_sha','canonical_sha','profile_sha','method','pronunciations'} and
+            d['format']=='ueben-reviewed-pronunciations-1' and d['source_sha']==canonical['source_sha'] and
+            d['canonical_sha']==digest(canonical) and d['profile_sha']==digest(native_profile()) and
+            d['method'] in ('verified-existing-exact-phonemes','independent-pronunciation-review') and
+            isinstance(d['pronunciations'],dict),'Pronunciation evidence does not bind canonical score and profile')
+    return d['pronunciations'],pron_sha
+
+def do_compile(p,claim,models,*,split_sha=None,pron_sha=None):
+    require(claim['stage']=='compile','Wrong compile claim');p.owned(claim['job'],'compile',claim['token'])
+    profile=require_profile(p,claim['job']);canonical=prepare_canonical(p,claim,split_sha)
+    rights=dependency(p,claim['job'],'rights');require(rights['source_sha']==canonical['source_sha'] and rights['private_render_permission'] is True,'Private render permission missing')
+    source=p.artifact(canonical['source_sha']);xml=p.artifact(canonical['musicxml_sha']);mapping=json.loads(p.artifact(canonical['mapping_sha']).read_text())
+    # Artifact paths have no suffix; use the exact MusicXML bytes in a private
+    # temporary file, not a filename supplied by the source.
+    with tempfile.TemporaryDirectory(dir=p.root) as d:
+        path=Path(d)/'canonical.musicxml';path.write_bytes(xml.read_bytes())
+        draft=prep.draft(source,path,mapping,models)
+        require(draft['score']==json.loads(p.artifact(canonical['parsed_sha']).read_text()),'Canonical performance changed')
+        draft_sha=p.put_artifact(encoded(draft));canonical_sha=p.put_artifact(encoded(canonical))
+        reviewed,pron_sha=_reviewed_pronunciations(p,claim,canonical,pron_sha)
+        if reviewed is None:
+            return hold(p,claim,'Source-bound pronunciation review needed; dictionary suggestions are not approval',[canonical_sha,draft_sha])
+        require(set(reviewed)==set(draft['pronunciations']),'Pronunciation review lacks exact note ids')
+        draft.update(score_verified=True,render_permission_confirmed=True,reviewed_by='Source-bound independent verification',pronunciations=reviewed)
+        job,meta=prep.compile_review(source,path,draft,models)
+    require(job['source_sha256']==canonical['source_sha'] and job['musicxml_sha256']==canonical['musicxml_sha'] and job['synthesis_profile']==PROFILE,'Compiled job identity differs')
+    frame=lambda t:round(t*job['sample_rate']/job['hop_size'])
+    require([frame(s) for s in meta['starts']]==job['bar_frames'],'Compiled bar grid differs')
+    require(sorted((i,n['start_frame'],n['end_frame'],n['midi']) for i,part in enumerate(job['parts']) for n in note_grid(part))==
+            sorted((i,frame(t),frame(t+dur),pitch) for t,dur,i,pitches in meta['music'] for pitch in pitches),'Compiled note grid differs')
+    output={'format':'ueben-pipeline-compile-1','canonical_sha':canonical_sha,'source_sha':canonical['source_sha'],'profile_sha':digest(profile),'review_sha':p.put_artifact(encoded(draft)),
+            'pronunciation_evidence_sha':pron_sha,'native_job_sha':p.put_artifact(encoded(job)),'native_job_id':job_id(job),'metadata_sha':p.put_artifact(encoded(meta))}
+    result=p.put_artifact(encoded(output));receipt(p,claim,result);return result
