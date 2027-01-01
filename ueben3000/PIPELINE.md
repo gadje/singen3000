@@ -247,3 +247,40 @@ and tie inconsistency. It never substitutes uncertain raw notes. This is
 a validated offline stage building block; actual visual band proposals and
 production GPT routing must still be integrated and tested against approved
 source evidence using the explicit budget ledger.
+
+### Native compilation, worker and packaging adapters (1 January)
+
+`pipeline_compile.do_compile` binds source-approved canonical notation,
+explicit pronunciation evidence for every note (dictionary entries are only
+suggestions), the exact approved native profile/code hashes and frame-level
+performance metadata. Missing pronunciation evidence becomes a private review
+item. `pipeline_display` checks original source crop bytes, independently
+reviewed ordered bar coordinates and full coverage. The combination is tested
+on original technical fixtures, not a new paid score transcription.
+
+`pipeline_native` uses the existing persistent native worker and its exclusive
+locks. It claims only the exact compiled job; it does not run other legacy
+queued jobs. An already-completed matching candidate may be adopted only after
+actual archive/graph fingerprint verification and exact output verification.
+A failed or ambiguous native effect stays in reconciliation. PCM checks
+independently rescan the actual sample data, including short notes rather than
+accepting the prior skipped-note count, rest-envelope interiors and gross
+boundary discontinuities. Two repair attempts maximum per exact input, recorded
+before inference; no repetition after an ambiguous interruption. Unresolved
+flags produce a bounded private excerpt review, never automatic approval.
+Packaging invokes the existing split packager with source-bound images,
+exact checked PCM, independent distribution permission and actual MP3 decode
+validation. Test fixture model reports and inventory are explicitly mocked;
+they cannot count as actual Fly synthesis.
+
+`pipeline_runner` provides one bounded scheduled stage dispatch, immutable
+adapter source inputs, a separate-connection stage lease heartbeat, exact
+render adoption after lease expiry, and failure-to-reconcile rather than a
+blind repeat. Verified existing exact-edition notation can bypass paid
+transcription only when the importer supplies both exact prior candidate and
+independent reference plus prior acceptance receipt: the independent verify
+stage still executes. A missing reference asks for exact evidence. The
+staging/player/live publication adapters are intentionally not enabled by this
+runner yet. The actual prior repaired Fly candidate gets an independent
+read-only PCM quality check, with no rendering or deployment; results will
+determine whether thresholds need validation or a localized quality review.

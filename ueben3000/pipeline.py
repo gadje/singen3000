@@ -92,6 +92,7 @@ class Pipeline:
             id TEXT PRIMARY KEY, source_sha TEXT NOT NULL, profile_sha TEXT NOT NULL,
             priority INTEGER NOT NULL, created REAL NOT NULL,
             UNIQUE(source_sha,profile_sha));
+        CREATE TABLE IF NOT EXISTS adapter_inputs(job TEXT NOT NULL REFERENCES pipeline_jobs(id),stage TEXT NOT NULL,inputs TEXT NOT NULL,PRIMARY KEY(job,stage));
         CREATE TABLE IF NOT EXISTS pipeline_admissions(
             job TEXT PRIMARY KEY REFERENCES pipeline_jobs(id), source_sha TEXT NOT NULL,
             admitted REAL NOT NULL);
@@ -176,8 +177,14 @@ class Pipeline:
             require(digest(receipt)==d["receipt_sha"],"Prerequisite receipt mismatch")
             self.artifact(receipt["artifact_sha"])
             deps[dep] = d["receipt_sha"]
-        return digest({"job":job,"source":r["source_sha"],"profile":r["profile_sha"],
-                       "stage":stage,"dependencies":deps,"correction":row["correction_sha"]})
+        scope={"job":job,"source":r["source_sha"],"profile":r["profile_sha"],
+               "stage":stage,"dependencies":deps,"correction":row["correction_sha"]}
+        inputs=self.db.execute("SELECT inputs FROM adapter_inputs WHERE job=? AND stage=?",(job,stage)).fetchone()
+        if inputs is not None:
+            values=json.loads(inputs["inputs"]);require(isinstance(values,dict),"Invalid adapter inputs")
+            for h in values.values():self.artifact(h)
+            scope["adapter_inputs"]=values
+        return digest(scope)
 
     def claim(self, *, lease_seconds=600, stages=None, scheduled=False):
         require(type(lease_seconds) is int and 10 <= lease_seconds <= 7200, "Invalid lease")

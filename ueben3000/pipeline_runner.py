@@ -2,14 +2,14 @@
 and explicit failure reconciliation. No run loop automatically retries effects."""
 import contextlib,json,threading,time
 from pathlib import Path
-from pipeline import Pipeline,require,tx,now,DAG
+from pipeline import Pipeline,require,tx,now,DAG,digest as digest_reference
 from pipeline_intake import do_source,do_rights
-from pipeline_notation import do_layout,do_transcribe,do_verify
+from pipeline_notation import do_layout,do_transcribe,do_verify,do_reuse_verified,dependency,hold
 from pipeline_compile import do_compile
 from pipeline_display import do_display
 from pipeline_native import do_render,do_audio_qa,do_package
 
-INPUTS={'layout':{'scope_sha'},'verify':{'reference_sha'},'compile':{'split_sha','pron_sha'},'display':{'geometry_sha'}}
+INPUTS={'layout':{'scope_sha'},'transcribe':{'existing_review_sha'},'verify':{'reference_sha'},'compile':{'split_sha','pron_sha'},'display':{'geometry_sha'}}
 def set_stage_inputs(p,job,stage,values):
     require(stage in INPUTS and set(values)<=INPUTS[stage],'Unexpected adapter input')
     for h in values.values():p.artifact(h)
@@ -50,10 +50,40 @@ class Runner:
         if s=='source':return do_source(p,c)
         if s=='rights':return do_rights(p,c)
         if s in ('layout','transcribe'):
+            if s=='transcribe' and i.get('existing_review_sha'):
+                return do_reuse_verified(p,c,i['existing_review_sha'])
+            if s=='layout' and not i.get('scope_sha') and not c.get('correction_sha'):
+                source=dependency(p,j,'source')
+                return hold(p,c,'Exact score metadata and page/notation scope needed',[source['intake_sha'],source['source_sha']])
             provider=self.provider_factory(p,c) if self.provider_factory else None
             if s=='layout':return do_layout(p,c,i.get('scope_sha'),provider)
             return do_transcribe(p,c,provider)
-        if s=='verify':return do_verify(p,c,i['reference_sha'])
+        if s=='verify':
+            draft=dependency(p,j,'transcribe');reference=i.get('reference_sha') or draft.get('reference_sha')
+            p.db.execute('CREATE TABLE IF NOT EXISTS acquired_reference(job TEXT PRIMARY KEY,reference_sha TEXT NOT NULL,correction_sha TEXT NOT NULL)')
+            saved=p.db.execute('SELECT reference_sha,correction_sha FROM acquired_reference WHERE job=?',(j,)).fetchone()
+            if saved:
+                require(reference in (None,saved['reference_sha']),'Independent reference changed')
+                reference=saved['reference_sha']
+                if c.get('correction_sha')==saved['correction_sha']:c={**c,'correction_sha':None}
+            if reference is None and c.get('correction_sha'):
+                # Initial reference acquisition is distinct from correcting an
+                # already supplied reference. The correction must itself be
+                # the source-bound independent reference artifact.
+                outer=json.loads(p.artifact(c['correction_sha']).read_text());candidate=json.loads(p.artifact(outer['artifact_sha']).read_text())
+                if candidate.get('format')=='ueben-independent-notation-reference-1':
+                    reference=outer['artifact_sha']
+                    # Validate actual independent reference schema/source and
+                    # scope before pinning it for all subsequent corrections.
+                    layout=dependency(p,j,'layout')
+                    require(candidate.get('source_sha')==layout['source_sha'] and candidate.get('layout_sha')==digest_reference(layout),'Reference scope differs')
+                    with tx(p.db):
+                        p.owned(j,s,c['token']);p.db.execute('INSERT INTO acquired_reference VALUES(?,?,?)',(j,reference,c['correction_sha']))
+                    c={**c,'correction_sha':None}
+            if reference is None:
+                layout=dependency(p,j,'layout');e=p.put_artifact(json.dumps(draft,sort_keys=True).encode())
+                return hold(p,c,'Independent source-bound reference required; agreement alone is insufficient',[e,*[x['crop_sha'] for x in layout['chunks'][:12]]])
+            return do_verify(p,c,reference)
         if s=='compile':return do_compile(p,c,self.root/'runtime'/'models',**i)
         if s=='display':return do_display(p,c,**i)
         if s=='render':return do_render(p,c,self.root)

@@ -253,3 +253,28 @@ def do_verify(p,claim,reference_sha):
         merged.append({'spec':l['spec'],'agreed':normalized})
     require(full_tie_consensus(merged),'Reference has unresolved cross-system ties')
     artifact=p.put_artifact(encoded({'format':'ueben-pipeline-verified-notation-1','source_sha':layout['source_sha'],'layout_sha':digest(layout),'reference_sha':reference_sha,'chunks':merged,'score_verified':True}));receipt(p,claim,artifact);return None
+
+def do_reuse_verified(p,claim,source_review_sha):
+    """Reuse an existing exact-edition, independently verified transcription.
+
+    The private importer supplies the exact source-bound prior review and its
+    separate comparison evidence. No paid model calls; retain the ordinary
+    independent verify stage (which compares to that separate reference).
+    This is not a fallback for scores without an existing verification record.
+    """
+    require(claim['stage']=='transcribe','Wrong transcription reuse claim');p.owned(claim['job'],'transcribe',claim['token'])
+    layout=dependency(p,claim['job'],'layout');r=json.loads(p.artifact(source_review_sha).read_text())
+    require(set(r)=={'format','source_sha','layout_sha','method','transcription_sha','reference_sha','prior_acceptance_sha'} and r['format']=='ueben-existing-verified-transcription-1' and r['source_sha']==layout['source_sha'] and r['layout_sha']==digest(layout) and r['method']=='authorized-exact-edition-reuse' and r['transcription_sha']!=r['reference_sha'],'Existing transcription reuse scope differs')
+    acceptance=json.loads(p.artifact(r['prior_acceptance_sha']).read_text())
+    require(acceptance=={'format':'ueben-existing-score-acceptance-1','source_sha':r['source_sha'],'layout_sha':r['layout_sha'],'transcription_sha':r['transcription_sha'],'reference_sha':r['reference_sha'],'method':'previous-independent-source-verification','result':'verified'},'Prior exact score acceptance missing')
+    draft=json.loads(p.artifact(r['transcription_sha']).read_text());ref=json.loads(p.artifact(r['reference_sha']).read_text())
+    require(draft.get('format')=='ueben-existing-notation-1' and ref.get('format')=='ueben-independent-notation-reference-1' and all(v.get('source_sha')==r['source_sha'] and v.get('layout_sha')==r['layout_sha'] for v in (draft,ref)),'Prior evidence differs')
+    require(len(draft['readings'])==len(ref['readings'])==len(layout['chunks']),'Prior verification coverage differs')
+    records=[]
+    for d,v,c in zip(draft['readings'],ref['readings'],layout['chunks']):
+        require(d['spec']==v['spec']==c['spec'],'Prior exact crop differs');p.artifact(c['crop_sha'])
+        a=norm(c['spec'],d['draft']);b=norm(c['spec'],v['draft']);require(a==b,'Prior acceptance is inconsistent with independent reference')
+        records.append({'spec':c['spec'],'agreed':a,'pass_hashes':[r['transcription_sha'],r['prior_acceptance_sha']],'correction_sha':None})
+    require(full_tie_consensus(records),'Prior notation has unresolved ties')
+    artifact=p.put_artifact(encoded({'format':'ueben-pipeline-transcription-draft-1','source_sha':layout['source_sha'],'layout_sha':digest(layout),'chunks':records,'score_verified':False,'reused_review_sha':source_review_sha,'reference_sha':r['reference_sha'],'new_api_calls':0}))
+    receipt(p,claim,artifact);return artifact

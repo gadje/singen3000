@@ -13,7 +13,7 @@ def do_display(p,claim,geometry_sha=None):
     if claim.get('correction_sha'):
         c=json.loads(p.artifact(claim['correction_sha']).read_text());require(c['format']=='ueben-review-correction-1','Wrong display correction');geometry_sha=c['artifact_sha']
     if geometry_sha is None:
-        return hold(p,claim,'Review actual bar boundaries on exact system crops',[c['crop_sha'] for c in layout['chunks']])
+        return hold(p,claim,'Review actual bar boundaries on exact system crops',[p.put_artifact(encoded(layout)),*[c['crop_sha'] for c in layout['chunks'][:12]]])
     g=json.loads(p.artifact(geometry_sha).read_text())
     require(set(g)=={'format','source_sha','layout_sha','method','systems'} and g['format']=='ueben-display-geometry-1' and g['source_sha']==layout['source_sha'] and
             g['layout_sha']==digest(layout) and g['method'] in ('verified-existing-source-geometry','independent-visual-source-review') and len(g['systems'])==len(layout['chunks']),'Display evidence scope differs')
