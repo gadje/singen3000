@@ -56,8 +56,8 @@ SAFE_DIAGNOSTIC={
 def diagnostic(exc):
     msg=str(exc)
     if msg in SAFE_DIAGNOSTIC:return SAFE_DIAGNOSTIC[msg]
-    match=re.fullmatch(r'Authorized Drive source HTTP ([1-5][0-9]{2})',msg)
-    if match:return 'DRIVE_HTTP_'+match.group(1)
+    match=re.fullmatch(r'Authorized Drive source HTTP ([1-5][0-9]{2})(?: (LIST|MEDIA|METADATA) ([A-Z_]{1,30}))?',msg)
+    if match:return 'DRIVE_HTTP_'+'_'.join(x for x in match.groups() if x)
     return type(exc).__name__ if type(exc).__name__ in ('ValueError','RuntimeError','KeyError','TypeError','OperationalError','InvalidDraft','URLError','SSLError') else 'UNKNOWN_FAILURE'
 if __name__=='__main__':
     try:main()

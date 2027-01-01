@@ -12,6 +12,26 @@ from review_client import NoRedirect
 BASE='https://www.googleapis.com/drive/v3/files/'
 LIST=BASE.rstrip('/')
 FIELDS='id,name,mimeType,parents,owners(permissionId),version,md5Checksum,size,trashed,driveId,capabilities(canDownload)'
+# Decode only known, non-sensitive API reason enums. Never emit response
+# messages, project names/numbers, account emails, headers, or file IDs.
+DRIVE_REASONS={
+ 'accessNotConfigured':'SERVICE_DISABLED','SERVICE_DISABLED':'SERVICE_DISABLED',
+ 'insufficientPermissions':'INSUFFICIENT_SCOPE','ACCESS_TOKEN_SCOPE_INSUFFICIENT':'INSUFFICIENT_SCOPE',
+ 'appNotAuthorizedToFile':'FILE_ACCESS_DENIED','insufficientFilePermissions':'FILE_ACCESS_DENIED',
+ 'domainPolicy':'DOMAIN_POLICY','forbidden':'FORBIDDEN','PERMISSION_DENIED':'FORBIDDEN',
+ 'rateLimitExceeded':'RATE_LIMIT','userRateLimitExceeded':'RATE_LIMIT','dailyLimitExceeded':'RATE_LIMIT',
+ 'BILLING_DISABLED':'BILLING_DISABLED','accountDisabled':'ACCOUNT_DISABLED','notFound':'NOT_FOUND'
+}
+def drive_error_reason(raw):
+    try:
+        error=json.loads(raw)['error']
+        details=error.get('details',[]);errors=error.get('errors',[])
+        reasons=[x.get('reason') for x in details+errors if isinstance(x,dict)]
+        mapped=[DRIVE_REASONS[r] for r in reasons if isinstance(r,str) and r in DRIVE_REASONS]
+        # Prefer specific known reasons over a generic forbidden status.
+        return next((v for v in mapped if v!='FORBIDDEN'),mapped[0] if mapped else 'UNKNOWN')
+    except (ValueError,TypeError,KeyError,AttributeError):return 'UNKNOWN'
+
 class DriveReader:
     def __init__(self,access_token):
         require(callable(access_token) or isinstance(access_token,str) and 0<len(access_token)<8192 and not any(c.isspace() for c in access_token),'Missing authorized Drive read-only access token')
@@ -27,7 +47,11 @@ class DriveReader:
         try:
             with self.opener.open(urllib.request.Request(url,headers=headers),timeout=90) as r:
                 require(r.geturl()==url,'Drive redirect prohibited');raw=r.read(limit+1);require(len(raw)<=limit,'Drive response exceeds limit');return raw
-        except urllib.error.HTTPError as ex:raise RuntimeError('Authorized Drive source HTTP '+str(ex.code)) from None
+        except urllib.error.HTTPError as ex:
+            try:reason=drive_error_reason(ex.read(16384))
+            except Exception:reason='UNKNOWN'
+            operation='LIST' if endpoint==LIST else 'MEDIA' if params.get('alt')=='media' else 'METADATA'
+            raise RuntimeError(f'Authorized Drive source HTTP {ex.code} {operation} {reason}') from None
     def metadata(self,ident):return json.loads(self._get(ident,{'fields':FIELDS},16384))
     def media(self,ident):return self._get(ident,{'alt':'media'},MAX_PDF)
     def children(self,parent,page_token=None):
