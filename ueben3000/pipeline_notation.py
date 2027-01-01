@@ -96,14 +96,46 @@ def obtain_bands(reader,spec,raw,index):
     try:return reviewed_bands(spec,passes[0]['normalized'],passes[1]['normalized']),hashes
     except (InvalidDraft,ValueError,TypeError,KeyError):return None,hashes
 
-def parent_grid(spec,passes):
-    """Only identical fully normalized parent cells are reused."""
+def parent_cells(spec,reading):
+    """Retain independently normalizable cells; never ignore an issue.
+
+    A whole system can fail because of one explicit bar/lane ambiguity.
+    Only exact complete raw coverage and structured, in-scope issues permit
+    this diagnostic split. An unlocalized issue rejects the whole reading.
+    Global tie continuity and separate reference verification remain gates.
+    """
+    raw=reading.get('normalized') if reading.get('valid') else reading.get('raw')
+    if not isinstance(raw,dict) or set(raw)!={'bars','issues'}:return {}
+    targets={b['bar']:b for b in spec['bars']};lanes=spec['lanes']
+    issues=raw['issues'];bars=raw['bars']
+    if not isinstance(issues,list) or len(issues)>128 or not isinstance(bars,list) or len(bars)!=len(targets):return {}
+    blocked=set()
+    for issue in issues:
+        if not isinstance(issue,dict) or set(issue)!={'bar','lane','detail'}:return {}
+        n,l,detail=issue['bar'],issue['lane'],issue['detail']
+        if type(n) is not int or n not in targets or (l is not None and l not in lanes) or not isinstance(detail,str) or not detail.strip():return {}
+        blocked.update((n,k) for k in (lanes if l is None else [l]))
     result={}
-    if len(passes)!=2 or not all(x['valid'] for x in passes):return result
-    for a,b in zip(passes[0]['normalized']['bars'],passes[1]['normalized']['bars']):
-        for x,y in zip(a['lanes'],b['lanes']):
-            if x==y:result[(a['bar'],x['lane'])]=x['events']
+    for bar,target in zip(bars,spec['bars']):
+        if not isinstance(bar,dict) or set(bar)!={'bar','lanes'} or type(bar['bar']) is not int or bar['bar']!=target['bar']:return {}
+        cells=bar['lanes']
+        if not isinstance(cells,list) or len(cells)!=len(lanes):return {}
+        if any(not isinstance(c,dict) or set(c)!={'lane','events'} or not isinstance(c['lane'],str) for c in cells):return {}
+        if set(c['lane'] for c in cells)!=set(lanes):return {}
+        for cell in cells:
+            l=cell['lane'];key=(bar['bar'],l)
+            if key in blocked:continue
+            local_spec={**spec,'bars':[target],'lanes':[l]}
+            try:valid=norm(local_spec,{'bars':[{'bar':bar['bar'],'lanes':[cell]}],'issues':[]})
+            except (InvalidDraft,ValueError,TypeError,KeyError):continue
+            result[key]=valid['bars'][0]['lanes'][0]['events']
     return result
+
+def parent_grid(spec,passes):
+    """Only two identical validated, issue-free bar/lane cells are reused."""
+    if len(passes)!=2:return {}
+    left,right=(parent_cells(spec,p) for p in passes)
+    return {k:v for k,v in left.items() if k in right and v==right[k]}
 
 def contiguous(numbers,required):
     out=[]
