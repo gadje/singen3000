@@ -244,6 +244,12 @@ def do_layout(p,claim,scope_sha,provider=None):
         outer=json.loads(p.artifact(claim['correction_sha']).read_text());row=p.db.execute('SELECT * FROM review_outbox WHERE id=?',(outer['issue_id'],)).fetchone()
         require(row is not None and row['job']==claim['job'] and row['stage']=='layout' and row['status']=='resolved' and row['correction_sha']==claim['correction_sha'],'Layout correction scope differs');scope_sha=outer['artifact_sha']
     scope=json.loads(p.artifact(scope_sha).read_text());kind=scope.get('format')
+    if kind=='ueben-layout-review-bundle-1':
+        require(claim.get('correction_sha') and set(scope)=={'format','scope','evidence'},'Invalid layout review bundle')
+        value=scope['scope'];evidence=scope['evidence']
+        require(isinstance(value,dict) and isinstance(evidence,dict) and value.get('format') in ('ueben-layout-reviewed-1','ueben-layout-input-1'),'Invalid layout bundle scope')
+        require(value.get('scope_evidence_sha')==sha(encoded(evidence)),'Layout evidence digest differs')
+        p.put_artifact(encoded(evidence));scope_sha=p.put_artifact(encoded(value));kind=value['format']
     if kind=='ueben-layout-reviewed-1':return do_layout_from_manifest(p,claim,scope_sha)
     if kind=='ueben-layout-input-1':return do_layout_propose(p,claim,scope_sha,provider)
     raise ValueError('Unsupported layout evidence')
