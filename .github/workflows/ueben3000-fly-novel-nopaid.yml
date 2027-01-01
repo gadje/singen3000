@@ -40,11 +40,11 @@ jobs:
           digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
           [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}$ ]]
           echo "ref=$digest" >> "$GITHUB_OUTPUT"
-      - name: Validate exact divided voice allocation and bar geometry in parallel
+      - name: Validate reviewed performance timing and prepare locked pronunciation review
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           STAGING_IMAGE: ${{ steps.image.outputs.ref }}
-          UEBEN_TRIAL_ENABLE_PREVIEW: '0'
+          UEBEN_TRIAL_ENABLE_PREVIEW: '1'
         working-directory: ueben3000
         run: python3 fly_novel_nopaid_orchestrate.py
       - name: Remove registry credentials
