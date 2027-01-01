@@ -1,0 +1,85 @@
+"""One bounded stage invocation with continuous fenced heartbeat, private inputs,
+and explicit failure reconciliation. No run loop automatically retries effects."""
+import contextlib,json,threading,time
+from pathlib import Path
+from pipeline import Pipeline,require,tx,now,DAG
+from pipeline_intake import do_source,do_rights
+from pipeline_notation import do_layout,do_transcribe,do_verify
+from pipeline_compile import do_compile
+from pipeline_display import do_display
+from pipeline_native import do_render,do_audio_qa,do_package
+
+INPUTS={'layout':{'scope_sha'},'verify':{'reference_sha'},'compile':{'split_sha','pron_sha'},'display':{'geometry_sha'}}
+def set_stage_inputs(p,job,stage,values):
+    require(stage in INPUTS and set(values)<=INPUTS[stage],'Unexpected adapter input')
+    for h in values.values():p.artifact(h)
+    p.db.execute('CREATE TABLE IF NOT EXISTS adapter_inputs(job TEXT NOT NULL,stage TEXT NOT NULL,inputs TEXT NOT NULL,PRIMARY KEY(job,stage))')
+    with tx(p.db):
+        require(p.stage(job,stage)['state']=='pending','Inputs fixed when stage is claimed')
+        payload=json.dumps(values,sort_keys=True)
+        old=p.db.execute('SELECT inputs FROM adapter_inputs WHERE job=? AND stage=?',(job,stage)).fetchone()
+        require(old is None or old['inputs']==payload,'Adapter inputs already fixed; use source-bound review correction instead')
+        p.db.execute('INSERT OR IGNORE INTO adapter_inputs VALUES(?,?,?)',(job,stage,payload))
+
+def get_inputs(p,job,stage):
+    p.db.execute('CREATE TABLE IF NOT EXISTS adapter_inputs(job TEXT NOT NULL,stage TEXT NOT NULL,inputs TEXT NOT NULL,PRIMARY KEY(job,stage))')
+    r=p.db.execute('SELECT inputs FROM adapter_inputs WHERE job=? AND stage=?',(job,stage)).fetchone()
+    return json.loads(r['inputs']) if r else {}
+
+@contextlib.contextmanager
+def heartbeat(p,claim,lease=180,interval=30):
+    stop=threading.Event();errors=[]
+    def maintain():
+        with contextlib.closing(Pipeline(p.root)) as other:
+            while not stop.wait(interval):
+                try:other.heartbeat(claim['job'],claim['stage'],claim['token'],lease)
+                except Exception:
+                    if other.stage(claim['job'],claim['stage'])['state']=='running':errors.append('Stage heartbeat failed')
+                    break
+    t=threading.Thread(target=maintain,daemon=True);t.start()
+    try:yield
+    finally:
+        stop.set();t.join()
+    require(not errors,'Stage heartbeat failed; reconcile before retry')
+
+class Runner:
+    def __init__(self,p,root,provider_factory=None):
+        self.p=p;self.root=Path(root);self.provider_factory=provider_factory
+    def dispatch(self,c):
+        p=self.p;j=c['job'];s=c['stage'];i=get_inputs(p,j,s)
+        if s=='source':return do_source(p,c)
+        if s=='rights':return do_rights(p,c)
+        if s in ('layout','transcribe'):
+            provider=self.provider_factory(p,c) if self.provider_factory else None
+            if s=='layout':return do_layout(p,c,i.get('scope_sha'),provider)
+            return do_transcribe(p,c,provider)
+        if s=='verify':return do_verify(p,c,i['reference_sha'])
+        if s=='compile':return do_compile(p,c,self.root/'runtime'/'models',**i)
+        if s=='display':return do_display(p,c,**i)
+        if s=='render':return do_render(p,c,self.root)
+        if s=='audio_qa':return do_audio_qa(p,c,self.root)
+        if s=='package':return do_package(p,c,self.root)
+        raise ValueError('Adapter is not enabled')
+    def run_one(self,stages=None):
+        p=self.p;allowed={'source','rights','layout','transcribe','verify','compile','display','render','audio_qa','package'}
+        p.expire()
+        c=p.claim(stages=allowed if stages is None else allowed&set(stages),lease_seconds=180,scheduled=True)
+        if c is None:return None
+        try:
+            with heartbeat(p,c):self.dispatch(c)
+        except Exception as exc:
+            # Abandon only this exact lease. A stopped Python call does not
+            # prove that its subprocess/provider/remote side effect is absent.
+            with tx(p.db):
+                r=p.stage(c['job'],c['stage'])
+                if r['state']=='running' and r['token']==c['token']:
+                    p.db.execute("UPDATE pipeline_stage SET state='reconcile' WHERE job=? AND stage=?",(c['job'],c['stage']))
+                    p.event(c['job'],c['stage'],'adapter_error',type(exc).__name__)
+            return {'job':c['job'],'stage':c['stage'],'state':p.stage(c['job'],c['stage'])['state'],'exception':type(exc).__name__}
+        return {'job':c['job'],'stage':c['stage'],'state':p.stage(c['job'],c['stage'])['state']}
+    def reconcile_render(self,job):
+        r=self.p.stage(job,'render');require(r['state']=='reconcile','No interrupted render to reconcile')
+        # The worker lock and exact native row are authoritative. Adopt a
+        # complete candidate only; absence/failure still needs explicit repair.
+        c={'job':job,'stage':'render','token':r['token'],'input_sha':r['input_sha']}
+        return do_render(self.p,c,self.root,reconciled=True)
