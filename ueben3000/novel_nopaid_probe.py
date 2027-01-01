@@ -38,6 +38,37 @@ def budget_snapshot(p):
     caps=[tuple(r) for r in p.db.execute('SELECT * FROM api_budget ORDER BY month')]
     return digest([rows,caps])
 
+QA_COUNT_KEYS=('stems','notes','sustained_silent','sustained_pitch_or_periodicity','short_checked','short_flags','rest_noise_samples','connection_flags','peak_failures')
+
+def qa_counts(p,j):
+    """Only aggregate technical counts from exact held evidence; never export
+    pitches, note indices, title, source text, audio bytes, or credentials."""
+    if p.stage(j,'audio_qa')['state']!='held':return None
+    row=p.db.execute("SELECT evidence_sha FROM review_outbox WHERE job=? AND stage='audio_qa' AND status IN ('pending','delivered')",(j,)).fetchall()
+    require(len(row)==1,'Expected one exact open audio QA review')
+    ev=json.loads(p.artifact(row[0]['evidence_sha']).read_text())
+    require(ev['job']==j and ev['stage']=='audio_qa' and ev['input_sha']==p.stage(j,'audio_qa')['input_sha'],'QA evidence scope changed')
+    # The evidence contains quality JSON, clip index and PCM clips. Inspect
+    # only JSON objects; do not materialize or log any audio.
+    candidates=[]
+    for h in ev['artifacts']:
+        f=p.artifact(h)
+        with f.open('rb') as stream:prefix=stream.read(1)
+        if prefix==b'{':
+            v=json.loads(f.read_text())
+            if v.get('format')=='ueben-pcm-qa-1':candidates.append(v)
+    require(len(candidates)==1,'Exact QA measurement artifact missing')
+    q=candidates[0];c,_=compiled(p,j)
+    require(q['source_sha']==c['source_sha'] and q['candidate']['native_job_id']==c['native_job_id'],'QA candidate changed')
+    rows=q['checks'];out={k:0 for k in QA_COUNT_KEYS};out['stems']=len(rows)
+    for r in rows:
+        out['notes']+=r['notes'];out['short_checked']+=r['short_checked'];out['short_flags']+=len(r['short_flags']);out['rest_noise_samples']+=r['rest_noise_samples'];out['connection_flags']+=len(r['connection_flags']);out['peak_failures']+=int(r['peak']>.90)
+        for f in r['sustained_flags']:
+            require(f['reason'] in ('silent','pitch-or-periodicity'),'Unknown sustained failure')
+            out['sustained_silent' if f['reason']=='silent' else 'sustained_pitch_or_periodicity']+=1
+    require(all(type(v) is int and v>=0 for v in out.values()),'Invalid QA aggregate')
+    return out
+
 def run_trial(root,p,relay,cfg,key,*,enable_preview=False):
     require(type(enable_preview) is bool,'Explicit private preview enable flag required')
     rows=p.db.execute('SELECT id,source_sha FROM pipeline_jobs').fetchall()
@@ -75,7 +106,7 @@ def run_trial(root,p,relay,cfg,key,*,enable_preview=False):
         require(p.stage(j,'publish')['state']=='pending' and p.stage(j,'live_verify')['state']=='pending','Unexpected publication state')
     summary=summarize(p,j)
     reviews={r['stage']:r['id'] for r in p.db.execute("SELECT id,stage FROM review_outbox WHERE job=? AND status='delivered'",(j,))}
-    return {'states':{s:p.stage(j,s)['state'] for s in STAGES},'actual_micros':summary['actual_micros'],'reserved_micros':summary['reserved_micros'],'calls':summary['calls'],'unsettled':summary['unsettled'],'reviews':reviews,'counts':counts,'native_queue_unchanged':True,'preview_enabled':enable_preview}
+    return {'states':{s:p.stage(j,s)['state'] for s in STAGES},'actual_micros':summary['actual_micros'],'reserved_micros':summary['reserved_micros'],'calls':summary['calls'],'unsettled':summary['unsettled'],'reviews':reviews,'counts':counts,'native_queue_unchanged':True,'preview_enabled':enable_preview,'qa_counts':qa_counts(p,j)}
 
 def main():
     os.umask(0o077);signal.alarm(3600);root=Path('/data')

@@ -35,4 +35,18 @@ class NoPaidTrial(unittest.TestCase):
   with patch.dict('os.environ',{},clear=True),patch('stage_executor.sync_worker',return_value={'offered':0,'consumed':0}):
    result=run_trial(self.root,self.p,None,cfg,b'test',enable_preview=True)
   self.assertTrue(result['preview_enabled']);self.assertEqual(result['states']['verify'],'held');self.assertEqual(result['states']['publish'],'pending')
+class QACounts(unittest.TestCase):
+ def test_counts_only_exact_measured_artifact(self):
+  from tempfile import TemporaryDirectory
+  from unittest.mock import Mock
+  from novel_nopaid_probe import qa_counts
+  with TemporaryDirectory() as d:
+   root=Path(d);e=root/'e';q=root/'q';clip=root/'clip'
+   e.write_text(json.dumps({'job':'j','stage':'audio_qa','input_sha':'scope','artifacts':['q','clip']}));clip.write_bytes(b'RIFFnot-real-audio')
+   report={'format':'ueben-pcm-qa-1','source_sha':'source','candidate':{'native_job_id':'native'},'checks':[{'part':'S','notes':8,'short_checked':3,'short_flags':[2],'rest_noise_samples':0,'connection_flags':[3],'peak':.5,'sustained_flags':[{'note_index':5,'reason':'silent'},{'note_index':6,'reason':'pitch-or-periodicity'}]}]}
+   q.write_text(json.dumps(report));p=Mock();p.stage.return_value={'state':'held','input_sha':'scope'};p.db.execute.return_value.fetchall.return_value=[{'evidence_sha':'e'}];p.artifact.side_effect=lambda h:root/h
+   with patch('novel_nopaid_probe.compiled',return_value=({'source_sha':'source','native_job_id':'native'},None)):
+    self.assertEqual(qa_counts(p,'j'),{'stems':1,'notes':8,'sustained_silent':1,'sustained_pitch_or_periodicity':1,'short_checked':3,'short_flags':1,'rest_noise_samples':0,'connection_flags':1,'peak_failures':0})
+    report['source_sha']='unexpected';q.write_text(json.dumps(report))
+    with self.assertRaisesRegex(ValueError,'candidate changed'):qa_counts(p,'j')
 if __name__=='__main__':unittest.main()
