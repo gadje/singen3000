@@ -358,3 +358,14 @@ The staged and member UIs use the supplied beat times, including seeking,
 tempo scaling, loop boundaries and count-in, with a legacy uniform fallback
 only when no explicit grid exists. A changed timing plan is a new reviewed
 performance candidate; existing approved render identities remain immutable.
+
+When a paid transcription reaches its explicit cap, the held review includes
+the exact effective layout, available original source and unresolved suffix
+scope, and the already-completed prefix. A bounded source reviewer may submit
+multiple normalized uncompleted crop readings in one authenticated correction;
+no new API calls or boot-per-crop is required. Previously reviewed corrections
+remain immutable unless an exact adjacent-system tie review explicitly
+supersedes the prior correction, preserving its original hash in history.
+Cross-system boundary discrepancies are reported with both exact adjacent
+source crops, lane, outgoing/incoming pitch sets and retained readings. The
+full tie gate is still mandatory after correction.

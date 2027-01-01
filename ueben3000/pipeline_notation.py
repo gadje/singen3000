@@ -310,6 +310,53 @@ def receive_notation_correction(p,claim,layout):
             p.db.execute('INSERT OR IGNORE INTO notation_polyphony VALUES(?,?,?)',(claim['job'],outer['artifact_sha'],h))
         return
     layout=polyphony_layout(p,claim['job'],layout)
+    if item.get('format')=='ueben-notation-boundary-corrections-1':
+        evidence=json.loads(p.artifact(issue['evidence_sha']).read_text())
+        require(evidence['reason']=='Cross-system tie continuity unresolved; inspect exact adjacent source passages','Boundary correction requires exact tie review')
+        require(set(item)=={'format','source_sha','layout_sha','scope_sha','readings','method'} and item['source_sha']==layout['source_sha'] and item['layout_sha']==digest(layout) and item['method']=='independent-visual-source-review','Boundary correction scope differs')
+        require(item['scope_sha'] in evidence['artifacts'],'Boundary review scope not in evidence')
+        scope=json.loads(p.artifact(item['scope_sha']).read_text());require(scope['format']=='ueben-notation-boundary-review-1' and scope['layout_sha']==digest(layout),'Wrong boundary review')
+        allowed={x for c in scope['conflicts'] for x in (c['left_crop'],c['right_crop']) if x is not None};chunks={c['crop_sha']:c for c in layout['chunks']}
+        require(isinstance(item['readings'],list) and 1<=len(item['readings'])<=len(allowed),'No exact boundary readings')
+        seen=set()
+        p.db.execute('CREATE TABLE IF NOT EXISTS notation_correction_history(job TEXT NOT NULL,crop_sha TEXT NOT NULL,old_sha TEXT NOT NULL,new_sha TEXT NOT NULL,PRIMARY KEY(job,crop_sha,new_sha))')
+        with tx(p.db):
+            for r in item['readings']:
+                require(set(r)=={'crop_sha','draft','supersedes'} and r['crop_sha'] in allowed and r['crop_sha'] in chunks and r['crop_sha'] not in seen,'Boundary correction outside reviewed passages')
+                crop=r['crop_sha'];seen.add(crop)
+                require(norm(chunks[crop]['spec'],r['draft'])==r['draft'],'Boundary draft differs from normalized scope')
+                previous=p.db.execute('SELECT correction_sha FROM notation_corrections WHERE job=? AND crop_sha=?',(claim['job'],crop)).fetchone()
+                prior=previous['correction_sha'] if previous else None
+                require(prior==r['supersedes'] or prior==h,'Boundary correction does not expressly supersede the exact prior review')
+                if prior==h:continue
+                if prior:
+                    p.db.execute('INSERT INTO notation_correction_history VALUES(?,?,?,?)',(claim['job'],crop,prior,h))
+                    p.db.execute('UPDATE notation_corrections SET correction_sha=? WHERE job=? AND crop_sha=?',(h,claim['job'],crop))
+                else:p.db.execute('INSERT INTO notation_corrections VALUES(?,?,?)',(claim['job'],crop,h))
+        return
+    if item.get('format')=='ueben-notation-corrections-1':
+        # A budget review may contain multiple exact source systems, not a
+        # fresh API call. Only the authenticated unresolved suffix is writable.
+        evidence=json.loads(p.artifact(issue['evidence_sha']).read_text())
+        require(evidence['reason'].startswith('Authorized API budget reached before generation;'),'Batch correction requires budget review')
+        require(set(item)=={'format','source_sha','layout_sha','scope_sha','readings','method'} and item['source_sha']==layout['source_sha'] and item['layout_sha']==digest(layout) and item['method']=='independent-visual-source-review','Batch correction source or method differs')
+        require(item['scope_sha'] in evidence['artifacts'],'Batch correction scope not in evidence')
+        scope=json.loads(p.artifact(item['scope_sha']).read_text())
+        require(scope.get('format')=='ueben-notation-budget-review-1' and scope.get('layout_sha')==digest(layout) and scope.get('source_sha')==layout['source_sha'],'Batch review scope differs')
+        allowed=set(scope['reviewable_crop_shas']);chunks={c['crop_sha']:c for c in layout['chunks']}
+        require(isinstance(item['readings'],list) and 1<=len(item['readings'])<=len(allowed),'Batch review has no valid readings')
+        seen=set()
+        for reading in item['readings']:
+            require(isinstance(reading,dict) and set(reading)=={'crop_sha','draft'} and reading['crop_sha'] in allowed and reading['crop_sha'] in chunks and reading['crop_sha'] not in seen,'Batch reading outside exact unresolved source scope')
+            crop=reading['crop_sha'];seen.add(crop)
+            require(norm(chunks[crop]['spec'],reading['draft'])==reading['draft'],'Batch crop reading is not normalized')
+        require(scope['reviewable_crop_shas'][0] in seen,'Batch must resolve the currently held crop')
+        with tx(p.db):
+            for crop in seen:
+                previous=p.db.execute('SELECT correction_sha FROM notation_corrections WHERE job=? AND crop_sha=?',(claim['job'],crop)).fetchone()
+                require(previous is None or previous['correction_sha']==h,'Conflicting correction requires reconciliation')
+                p.db.execute('INSERT OR IGNORE INTO notation_corrections VALUES(?,?,?)',(claim['job'],crop,h))
+        return
     require(set(item)=={'format','source_sha','crop_sha','draft','method'} and item['format']=='ueben-notation-correction-1' and item['source_sha']==layout['source_sha'] and item['method']=='independent-visual-source-review','Missing exact notation correction')
     evidence=json.loads(p.artifact(issue['evidence_sha']).read_text());require(item['crop_sha'] in evidence['artifacts'],'Correction not in reviewed evidence')
     chunk=next((x for x in layout['chunks'] if x['crop_sha']==item['crop_sha']),None);require(chunk is not None,'Correction crop does not exist in source layout')
@@ -322,7 +369,9 @@ def retained_correction(p,claim,chunk,*,base=None,plan=None):
     row=p.db.execute('SELECT correction_sha FROM notation_corrections WHERE job=? AND crop_sha=?',(claim['job'],chunk['crop_sha'])).fetchone()
     if not row:return None,None
     outer=json.loads(p.artifact(row['correction_sha']).read_text());item=json.loads(p.artifact(outer['artifact_sha']).read_text())
-    result=item['draft']
+    if item.get('format') in ('ueben-notation-corrections-1','ueben-notation-boundary-corrections-1'):
+        result=next(x['draft'] for x in item['readings'] if x['crop_sha']==chunk['crop_sha'])
+    else:result=item['draft']
     try: require(norm(chunk['spec'],result)==result,'Retained correction differs')
     except (InvalidDraft,ValueError,TypeError,KeyError):
         require(base is not None and plan is not None,'Retained correction differs')
@@ -334,6 +383,21 @@ def retained_correction(p,claim,chunk,*,base=None,plan=None):
             for lane in plan['lanes']:bar['lanes'].append({'lane':lane['lane'],'events':reviewed_rest(targets[bar['bar']])})
         result=norm(chunk['spec'],result)
     return result,row['correction_sha']
+
+def boundary_conflicts(records):
+    """Report exact lane and pair of source crops, never guess a missing tie."""
+    prior={};last_crop=None;out=[]
+    for rec in records:
+        crop=rec['spec']['crop_sha256'];v=rec['agreed']
+        for first,last in zip(v['bars'][0]['lanes'],v['bars'][-1]['lanes']):
+            lane=first['lane'];require(lane==last['lane'],'Inconsistent exact lane order')
+            entering=sorted(first['events'][0]['te']);leaving=prior.get(lane,[])
+            if entering!=leaving:out.append({'lane':lane,'left_crop':last_crop,'right_crop':crop,'outgoing':leaving,'incoming':entering})
+            prior[lane]=sorted(last['events'][-1]['ts'])
+        last_crop=crop
+    for lane,leaving in prior.items():
+        if leaving:out.append({'lane':lane,'left_crop':last_crop,'right_crop':None,'outgoing':leaving,'incoming':[]})
+    return out
 
 def do_transcribe(p,claim,provider):
     require(claim['stage']=='transcribe','Wrong transcription claim');base=dependency(p,claim['job'],'layout');require(base['format']=='ueben-pipeline-layout-1','Wrong layout stage receipt');reader=PassReader(p,claim,provider);records=[]
@@ -351,12 +415,40 @@ def do_transcribe(p,claim,provider):
             # remain retained and a source reviewer can complete this crop.
             h=[r['artifact_sha'] for r in p.db.execute("SELECT artifact_sha FROM notation_passes WHERE job=? AND stage=? AND pass_id LIKE ?",(claim['job'],claim['stage'],f'system:{i}:%'))]
             scope=p.put_artifact(encoded({'format':'ueben-notation-review-scope-1','spec':chunk['spec'],'base_spec':original['spec'],'polyphony_scope_sha':layout.get('polyphony_scope_sha')}))
-            return hold(p,claim,'Authorized API budget reached before generation; review exact source crop without increasing spend',[chunk['crop_sha'],scope,*h])
+            layout_sha=p.put_artifact(encoded(layout))
+            # The full source/layout and exact already-completed prefix allow
+            # independent review of the unresolved suffix without more API
+            # calls or one expensive machine boot per individual crop.
+            suffix=[x['crop_sha'] for x in layout['chunks'][i-1:]]
+            prefix=p.put_artifact(encoded({'format':'ueben-review-prefix-1','layout_sha':layout_sha,'records':records}))
+            budget_scope=p.put_artifact(encoded({'format':'ueben-notation-budget-review-1','layout_sha':layout_sha,'source_sha':layout['source_sha'],'reviewable_crop_shas':suffix,'prefix_sha':prefix}))
+            objects=[chunk['crop_sha'],scope,*h,layout_sha,budget_scope,prefix]
+            # Bound exact raw evidence conservatively for base64 transport.
+            used=sum(p.artifact(x).stat().st_size for x in set(objects))
+            known=p.artifact(layout['source_sha']).stat().st_size
+            if known+used<=5*1024*1024:objects.append(layout['source_sha'])
+            else:
+                for x in suffix[1:]:
+                    n=p.artifact(x).stat().st_size
+                    if used+n>5*1024*1024:break
+                    objects.append(x);used+=n
+            return hold(p,claim,'Authorized API budget reached before generation; review exact source crop without increasing spend',objects)
         if result is None:
             scope=p.put_artifact(encoded({'format':'ueben-notation-review-scope-1','spec':chunk['spec'],'base_spec':original['spec'],'polyphony_scope_sha':layout.get('polyphony_scope_sha')}))
             return hold(p,claim,'Unresolved localized notation; inspect exact source crop and independent readings',[chunk['crop_sha'],scope,*h])
         records.append({'spec':chunk['spec'],'agreed':result,'pass_hashes':h,'correction_sha':review_sha})
-    if not full_tie_consensus(records):return hold(p,claim,'Cross-system tie continuity unresolved',[c['crop_sha'] for c in layout['chunks']])
+    if not full_tie_consensus(records):
+        conflicts=boundary_conflicts(records);require(conflicts,'Unexplained tie continuity discrepancy')
+        scope=p.put_artifact(encoded({'format':'ueben-notation-boundary-review-1','layout_sha':digest(layout),'conflicts':conflicts,'records':records}))
+        layout_sha=p.put_artifact(encoded(layout));objects=[scope,layout_sha]
+        # Include exact adjacent system images, original PDF when small, and
+        # prior correction identities in the records. Bound transport bytes.
+        candidates=[layout['source_sha'],*dict.fromkeys(x for c in conflicts for x in (c['left_crop'],c['right_crop']) if x)]
+        size=sum(p.artifact(h).stat().st_size for h in objects)
+        for h in candidates:
+            n=p.artifact(h).stat().st_size
+            if size+n<=5*1024*1024:objects.append(h);size+=n
+        return hold(p,claim,'Cross-system tie continuity unresolved; inspect exact adjacent source passages',objects)
     artifact=p.put_artifact(encoded({'format':'ueben-pipeline-transcription-draft-1','source_sha':layout['source_sha'],'layout_sha':digest(layout),'chunks':records,'score_verified':False}))
     receipt(p,claim,artifact);return None
 

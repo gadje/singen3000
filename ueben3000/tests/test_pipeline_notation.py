@@ -120,4 +120,45 @@ class NotationPipeline(unittest.TestCase):
   counts=self.p.db.execute('SELECT COUNT(*),SUM(actual_micros),SUM(actual_micros IS NULL) FROM api_reservation').fetchone()
   self.assertEqual(tuple(counts),(1,4000,0))
   self.assertEqual(self.p.db.execute('SELECT COUNT(*) FROM notation_passes').fetchone()[0],1)
+ def test_budget_review_batch_completes_exact_suffix_without_more_api(self):
+  self.p.set_budget(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m'),12300,12300)
+  issue=do_transcribe(self.p,self.claim,self.provider('journal',disagree=False));self.assertIsNotNone(issue)
+  row=self.p.pending_reviews()[0];evidence=json.loads(self.p.artifact(row['evidence_sha']).read_text());layout=dependency(self.p,self.job,'layout')
+  scopes=[(x,json.loads(self.p.artifact(x).read_text())) for x in evidence['artifacts'] if self.p.artifact(x).read_bytes().startswith(b'{')]
+  scope_sha,scope=next((x,v) for x,v in scopes if v.get('format')=='ueben-notation-budget-review-1')
+  self.assertEqual(scope['reviewable_crop_shas'],[c['crop_sha'] for c in layout['chunks']])
+  self.assertIn(self.sha,evidence['artifacts'])
+  readings=[]
+  for ch in layout['chunks']:
+   spec=ch['spec'];draft=norm(spec,{'bars':[{'bar':b['bar'],'lanes':[{'lane':l,'events':[{'p':[{'S':'C5','A':'E4','T':'G4','B':'C3'}[l]],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]} for l in spec['lanes']]} for b in spec['bars']],'issues':[]})
+   readings.append({'crop_sha':ch['crop_sha'],'draft':draft})
+  item={'format':'ueben-notation-corrections-1','source_sha':self.sha,'layout_sha':digest(layout),'scope_sha':scope_sha,'method':'independent-visual-source-review','readings':readings}
+  a=self.p.put_artifact(encoded(item));c=self.p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));self.p.resolve(issue,c)
+  self.claim=self.p.claim(stages=['transcribe']);self.assertIsNone(do_transcribe(self.p,self.claim,None));self.assertEqual(len(self.calls),1)
+  self.assertEqual(len(dependency(self.p,self.job,'transcribe')['chunks']),2)
+  self.assertEqual(self.p.db.execute('SELECT COUNT(*) FROM api_reservation').fetchone()[0],1)
+ def test_boundary_review_can_correct_exact_prior_review_without_losing_history(self):
+  from unittest.mock import patch
+  from pipeline_notation import boundary_conflicts
+  p=self.p;j=self.job;layout=dependency(p,j,'layout')
+  drafts=[]
+  for ch in layout['chunks']:
+   spec=ch['spec'];draft=norm(spec,{'bars':[{'bar':b['bar'],'lanes':[{'lane':l,'events':[{'p':[{'S':'C5','A':'E4','T':'G4','B':'C3'}[l]],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]} for l in spec['lanes']]} for b in spec['bars']],'issues':[]})
+   drafts.append(draft)
+  # Hold from an original independently reviewed correction with wrong tie.
+  from pipeline_notation import hold
+  issue=hold(p,self.claim,'Unresolved localized notation; inspect exact source crop and independent readings',[layout['chunks'][0]['crop_sha']])
+  row=p.pending_reviews()[0];bad=json.loads(json.dumps(drafts[0]));bad['bars'][-1]['lanes'][0]['events'][-1]['ts']=['C5']
+  item={'format':'ueben-notation-correction-1','source_sha':self.sha,'crop_sha':layout['chunks'][0]['crop_sha'],'draft':bad,'method':'independent-visual-source-review'}
+  a=p.put_artifact(encoded(item));prior=p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));p.resolve(issue,prior)
+  claim=p.claim(stages=['transcribe'])
+  with patch('pipeline_notation.localized_chunk',return_value=(drafts[1],[])):issue=do_transcribe(p,claim,None)
+  row=p.pending_reviews()[0];ev=json.loads(p.artifact(row['evidence_sha']).read_text())
+  scope_sha,scope=next((x,json.loads(p.artifact(x).read_text())) for x in ev['artifacts'] if p.artifact(x).read_bytes().startswith(b'{') and json.loads(p.artifact(x).read_text()).get('format')=='ueben-notation-boundary-review-1')
+  self.assertEqual(scope['conflicts'][0]['lane'],'S')
+  item={'format':'ueben-notation-boundary-corrections-1','source_sha':self.sha,'layout_sha':digest(layout),'scope_sha':scope_sha,'method':'independent-visual-source-review','readings':[{'crop_sha':ch['crop_sha'],'draft':draft,'supersedes':prior if idx==0 else None} for idx,(ch,draft) in enumerate(zip(layout['chunks'],drafts))]}
+  a=p.put_artifact(encoded(item));c=p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));p.resolve(issue,c)
+  claim=p.claim(stages=['transcribe'])
+  with patch('pipeline_notation.localized_chunk',side_effect=AssertionError('No new read needed')):self.assertIsNone(do_transcribe(p,claim,None))
+  self.assertEqual(p.db.execute('SELECT old_sha FROM notation_correction_history').fetchone()[0],prior)
 if __name__=='__main__':unittest.main()
