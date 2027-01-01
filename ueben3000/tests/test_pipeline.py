@@ -44,6 +44,22 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(self.p.register("c"*64,self.profile),(first,False))
         self.assertEqual(self.p.claim()["job"],first)
         with self.assertRaises(ValueError):self.p.register("c"*64,"d"*64)
+    def test_scheduled_distinct_source_window(self):
+        normal=self.register("b"*64)
+        priority=self.register("c"*64,published_refresh=True)
+        third=self.register("d"*64)
+        first=self.p.claim(scheduled=True,stages=["source"]);self.assertEqual(first["job"],priority)
+        second=self.p.claim(scheduled=True,stages=["source"]);self.assertEqual(second["job"],normal)
+        self.assertIsNone(self.p.claim(scheduled=True,stages=["source"]))
+        self.complete(first);self.complete(second)
+        # Running later stages doesn't consume another admission.
+        self.assertEqual(self.p.claim(scheduled=True,stages=["rights"])["job"],priority)
+        self.assertEqual(self.p.claim(scheduled=True,stages=["layout"])["job"],priority)
+        self.p.close();self.p=Pipeline(self.root)
+        self.assertIsNone(self.p.claim(scheduled=True,stages=["source"]))
+        with patch("pipeline.now",return_value=first["expires"]+5*3600):
+            self.assertEqual(self.p.claim(scheduled=True,stages=["source"])["job"],third)
+        self.assertEqual(self.p.db.execute("SELECT COUNT(*) FROM pipeline_admissions").fetchone()[0],3)
     def test_dependency_dag_full_run(self):
         job=self.register()
         self.assertIsNone(self.p.claim(stages=["publish"]))

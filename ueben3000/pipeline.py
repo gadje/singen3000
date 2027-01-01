@@ -92,6 +92,10 @@ class Pipeline:
             id TEXT PRIMARY KEY, source_sha TEXT NOT NULL, profile_sha TEXT NOT NULL,
             priority INTEGER NOT NULL, created REAL NOT NULL,
             UNIQUE(source_sha,profile_sha));
+        CREATE TABLE IF NOT EXISTS pipeline_admissions(
+            job TEXT PRIMARY KEY REFERENCES pipeline_jobs(id), source_sha TEXT NOT NULL,
+            admitted REAL NOT NULL);
+        CREATE INDEX IF NOT EXISTS admission_time ON pipeline_admissions(admitted,source_sha);
         CREATE TABLE IF NOT EXISTS pipeline_intakes(
             job TEXT NOT NULL REFERENCES pipeline_jobs(id), intake_sha TEXT NOT NULL,
             created REAL NOT NULL, PRIMARY KEY(job,intake_sha));
@@ -175,12 +179,13 @@ class Pipeline:
         return digest({"job":job,"source":r["source_sha"],"profile":r["profile_sha"],
                        "stage":stage,"dependencies":deps,"correction":row["correction_sha"]})
 
-    def claim(self, *, lease_seconds=600, stages=None):
+    def claim(self, *, lease_seconds=600, stages=None, scheduled=False):
         require(type(lease_seconds) is int and 10 <= lease_seconds <= 7200, "Invalid lease")
+        require(type(scheduled) is bool,"Invalid scheduled admission flag")
         allowed = set(DAG if stages is None else stages)
         require(allowed <= set(DAG), "Unknown adapter")
         with tx(self.db):
-            jobs=self.db.execute("SELECT id FROM pipeline_jobs ORDER BY priority,created,id").fetchall()
+            jobs=self.db.execute("SELECT id,source_sha FROM pipeline_jobs ORDER BY priority,created,id").fetchall()
             for j in jobs:
                 job=j["id"]
                 for stage in DAG:
@@ -195,6 +200,15 @@ class Pipeline:
                         WHERE p.source_sha=(SELECT source_sha FROM pipeline_jobs WHERE id=?)
                         AND p.id!=? AND s.state IN ('running','reconcile','held') LIMIT 1""",(job,job)).fetchone()
                     if conflict: continue
+                    if scheduled and not self.db.execute("SELECT 1 FROM pipeline_admissions WHERE job=?",(job,)).fetchone():
+                        # Rolling window counts distinct source hashes, not stages,
+                        # retries or completed concurrent voices. Both the quota
+                        # reservation and the first fenced claim commit together.
+                        current=now();cutoff=current-5*3600
+                        prior=self.db.execute("SELECT 1 FROM pipeline_admissions WHERE source_sha=? AND admitted>?",(j["source_sha"],cutoff)).fetchone()
+                        count=self.db.execute("SELECT COUNT(DISTINCT source_sha) FROM pipeline_admissions WHERE admitted>?",(cutoff,)).fetchone()[0]
+                        if not prior and count>=2:continue
+                        self.db.execute("INSERT INTO pipeline_admissions VALUES(?,?,?)",(job,j["source_sha"],current))
                     inp=self.input_digest(job,stage,row)
                     token=uuid.uuid4().hex; expiry=now()+lease_seconds
                     self.db.execute("""UPDATE pipeline_stage SET state='running',attempt=attempt+1,
