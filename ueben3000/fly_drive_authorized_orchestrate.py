@@ -29,7 +29,7 @@ def main():
     need(len(ms)==len(vs)==1 and ms[0]['id']==MID and vs[0]['id']==VID,'Unexpected staging resources')
     v=api('GET','/volumes/'+VID);need(v.get('encrypted') is True and v.get('size_gb')==10 and v.get('attached_machine_id')==MID,'Wrong encrypted volume')
     m=machine();prior=verify(m);need(m.get('state')=='stopped' and not prior.get('files') and (m.get('image_ref') or {}).get('digest')==OLD_IMAGE.split('@')[1],'Expected stopped original image')
-    existing=sys.argv[1:]==['--metadata-only-existing']
+    novel=sys.argv[1:]==['--novel-source-existing'];existing=novel or sys.argv[1:]==['--metadata-only-existing']
     need(existing or len(sys.argv)==1,'Unknown orchestration mode')
     # An earlier proven secret write already completed. Reconcile only the
     # exact three names/digests, never repeat the write or apply new values.
@@ -38,7 +38,8 @@ def main():
     secrets_version={} if version is None else {'min_secrets_version':version}
     after=machine();need(after.get('version')==m.get('version') and after.get('state')=='stopped' and verify(after)==prior,'Concurrent machine change; reconcile')
     nonce=secrets.token_hex(16);cfg={**prior,'image':image,'files':[],'env':{**(prior.get('env') or {}),'UEBEN_TEST_RUN_NONCE':nonce}}
-    marker=re.compile(r'DRIVE_AUTHORIZED_METADATA_PROOF:'+nonce+r' (\{[^\n]+\})')
+    marker_name='NOVEL_SOURCE_REVIEW_READY:' if novel else 'DRIVE_AUTHORIZED_METADATA_PROOF:'
+    marker=re.compile(marker_name+nonce+r' (\{[^\n]+\})')
     attempted=False
     try:
         attempted=True
@@ -55,9 +56,15 @@ def main():
                 match=marker.search(logs.stdout)
                 if match:
                     result=json.loads(match.group(1))
-                    need(set(result)=={'folders','pdf_records','downloaded_scores','queued_scores'} and 0<result['folders']<=100 and 0<result['pdf_records']<=3000 and result['downloaded_scores']==result['queued_scores']==0,'Unexpected metadata proof')
-                    print('DRIVE_AUTHORIZED_METADATA_VERIFIED:',json.dumps(result,sort_keys=True),flush=True);verified=True;break
-                failure=re.search(r'DRIVE_AUTHORIZED_METADATA_FAILED:'+nonce+r' ([A-Za-z0-9_:-]{1,100})',logs.stdout)
+                    if novel:
+                        need(set(result)=={'rights','layout'} and all(isinstance(v,str) and re.fullmatch('[a-f0-9]{64}',v) for v in result.values()),'Unexpected novel source review receipt')
+                        print('NOVEL_SOURCE_REVIEW_VERIFIED:',json.dumps(result,sort_keys=True),flush=True)
+                    else:
+                        need(set(result)=={'folders','pdf_records','downloaded_scores','queued_scores'} and 0<result['folders']<=100 and 0<result['pdf_records']<=3000 and result['downloaded_scores']==result['queued_scores']==0,'Unexpected metadata proof')
+                        print('DRIVE_AUTHORIZED_METADATA_VERIFIED:',json.dumps(result,sort_keys=True),flush=True)
+                    verified=True;break
+                failure_name='NOVEL_SOURCE_REVIEW_FAILED:' if novel else 'DRIVE_AUTHORIZED_METADATA_FAILED:'
+                failure=re.search(failure_name+nonce+r' ([A-Za-z0-9_:-]{1,100})',logs.stdout)
                 if failure:
                     print('DRIVE_AUTHORIZED_METADATA_DIAGNOSTIC:',failure.group(1),flush=True)
                     raise RuntimeError('Guest reported read-only metadata proof failure')
