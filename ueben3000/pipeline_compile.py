@@ -8,7 +8,7 @@ import tempfile,json
 from pathlib import Path
 from pipeline import require,digest,tx
 from pipeline_intake import encoded
-from pipeline_notation import dependency
+from pipeline_notation import dependency,polyphony_layout
 from gpt_score import musicxml_and_mapping,validate_manifest
 from job_format import PARTS
 from score_xml import score
@@ -53,7 +53,7 @@ def canonicalize(layout,verified,split=None):
     return xml,mapping,parsed
 
 def prepare_canonical(p,claim,split_sha=None):
-    require(claim['stage']=='compile','Wrong compile stage');p.owned(claim['job'],'compile',claim['token']);layout=dependency(p,claim['job'],'layout');verified=dependency(p,claim['job'],'verify');split=None
+    require(claim['stage']=='compile','Wrong compile stage');p.owned(claim['job'],'compile',claim['token']);layout=polyphony_layout(p,claim['job']);verified=dependency(p,claim['job'],'verify');split=None
     if split_sha is not None:
         r=json.loads(p.artifact(split_sha).read_text());require(set(r)=={'format','source_sha','verified_sha','assignments','method'} and r['format']=='ueben-verified-divisi-assignments-1' and r['source_sha']==verified['source_sha'] and r['verified_sha']==digest(verified) and r['method']=='independent-visual-source-review','Unverified divided voice assignment');split=r['assignments']
     xml,mapping,parsed=canonicalize(layout,verified,split);return {'source_sha':verified['source_sha'],'verified_sha':digest(verified),'musicxml_sha':p.put_artifact(xml),'mapping_sha':p.put_artifact(encoded(mapping)),'parsed_sha':p.put_artifact(encoded(parsed)),'split_sha':split_sha}
@@ -116,7 +116,7 @@ def _compile_inputs(p,claim,split_sha,pron_sha):
 def do_compile(p,claim,models,*,split_sha=None,pron_sha=None):
     require(claim['stage']=='compile','Wrong compile claim');p.owned(claim['job'],'compile',claim['token'])
     profile=require_profile(p,claim['job']);split_sha,pron_sha=_compile_inputs(p,claim,split_sha,pron_sha)
-    layout=dependency(p,claim['job'],'layout');verified=dependency(p,claim['job'],'verify')
+    layout=polyphony_layout(p,claim['job']);verified=dependency(p,claim['job'],'verify')
     # Never attempt a pitch-order guess or mark an expected musical review as
     # an infrastructure failure. Preserve exact source/verified chord heads.
     divided=[c for c in verified['chunks'] if any(len(e['p'])>1 for b in c['agreed']['bars'] for l in b['lanes'] for e in l['events'])]

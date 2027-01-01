@@ -18,7 +18,7 @@ class NotationPipeline(unittest.TestCase):
   if self._testMethodName not in ('test_fresh_page_proposal','test_page_correction_retains_paid_passes'):do_layout_from_manifest(self.p,self.p.claim(stages=['layout']),scope)
   self.claim=self.p.claim(stages=['layout'] if self._testMethodName in ('test_fresh_page_proposal','test_page_correction_retains_paid_passes') else ['transcribe']);self.p.set_budget(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m'),1_000_000,1_000_000);self.calls=[];self.sol_count={}
  def tearDown(self):self.p.close();self.temp.cleanup()
- def provider(self,name,disagree=True,fail_local=False,chordal=False):
+ def provider(self,name,disagree=True,fail_local=False,chordal=False,polyphonic=False):
   def mock(path,body):
    if path=='/input_tokens':return {'input_tokens':1000}
    spec=json.loads(body['input'][1]['content'][0]['text'].split('Inspect this exact source scope: ',1)[1]);model=body['model']
@@ -30,12 +30,16 @@ class NotationPipeline(unittest.TestCase):
    for b in spec['bars']:
     lanes=[]
     for lane in spec['lanes']:
-     pitch={'S':'C5','A':'E4','T':'G4','B':'C3'}[lane]
+     pitch={'S':'C5','A':'E4','T':'G4','B':'C3','Bsolo':'G3'}[lane]
      if disagree and model==SOL and num==1 and lane=='S' and self.sol_count[idx]==2:pitch='D5'
      if fail_local and model==ASTRA:pitch='D5' if self.sol_count[idx]==2 else pitch
      lanes.append({'lane':lane,'events':[{'p':[pitch,'E5'] if chordal and lane=='S' else [pitch],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]})
+    if polyphonic and 'Bsolo' in spec['lanes']:
+     solo=next(l for l in lanes if l['lane']=='Bsolo')
+     solo['events']=[{'p':[],'n':1,'d':1,'l':None,'sy':None,'ts':[],'te':[],'u':False},{'p':['G3'],'n':3,'d':1,'l':'ah','sy':'single','ts':[],'te':[],'u':False}]
     bars.append({'bar':b['bar'],'lanes':lanes})
-   return response({'bars':bars,'issues':[]})
+   issues=[{'bar':1,'lane':'B','detail':'Independent overlapping rhythms cannot be represented in one voice'}] if polyphonic and num==1 and spec['lanes']==list('SATB') else []
+   return response({'bars':bars,'issues':issues})
   p=OpenAIProvider(allow_remote=True,budget_usd=1,max_calls=20,max_output_tokens=1024,request=mock);p.bind_pipeline(self.p,self.claim);p.start_journal(self.root/name);return p
  def test_localizes_only_disagreement_and_keeps_draft_unverified(self):
   self.assertIsNone(do_transcribe(self.p,self.claim,self.provider('journal')));self.assertEqual(self.p.stage(self.job,'transcribe')['state'],'done')
@@ -77,4 +81,43 @@ class NotationPipeline(unittest.TestCase):
  def test_unresolved_region_holds_and_no_duplicate_spend_on_review(self):
   issue=do_transcribe(self.p,self.claim,self.provider('journal',fail_local=True));self.assertIsNotNone(issue);self.assertEqual(self.p.stage(self.job,'transcribe')['state'],'held');self.assertEqual(len(self.calls),4)
   row=self.p.pending_reviews()[0];layout=dependency(self.p,self.job,'layout');ch=layout['chunks'][0];spec=ch['spec'];draft=norm(spec,{'bars':[{'bar':1,'lanes':[{'lane':l,'events':[{'p':[{'S':'C5','A':'E4','T':'G4','B':'C3'}[l]],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]} for l in spec['lanes']]}],'issues':[]});a=self.p.put_artifact(encoded({'format':'ueben-notation-correction-1','source_sha':self.sha,'crop_sha':ch['crop_sha'],'draft':draft,'method':'independent-visual-source-review'}));c=self.p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));self.p.resolve(issue,c);self.claim=self.p.claim(stages=['transcribe']);self.assertIsNone(do_transcribe(self.p,self.claim,self.provider('journal2',fail_local=True)));self.assertEqual(len(self.calls),6)
+ def test_polyphony_scope_keeps_existing_passes_and_separate_rhythms(self):
+  from pipeline_notation import polyphony_layout,validate_polyphony_plan
+  import copy
+  issue=do_transcribe(self.p,self.claim,self.provider('journal',disagree=False,polyphonic=True))
+  self.assertIsNotNone(issue);self.assertEqual(len(self.calls),2) # no wasted monophonic Astra
+  base=dependency(self.p,self.job,'layout');row=self.p.pending_reviews()[0]
+  plan={'format':'ueben-polyphony-scope-1','source_sha':self.sha,'crop_sha':base['chunks'][0]['crop_sha'],'method':'independent-visual-source-review','lanes':[{'parent':'B','lane':'Bsolo','part':'B1','label':'Bass solo','role':'upper-solo-lower-chorus','bars':[1]}]}
+  bad=copy.deepcopy(plan);bad['lanes'][0]['part']='B'
+  with self.assertRaises(ValueError):validate_polyphony_plan(base,bad)
+  a=self.p.put_artifact(encoded(plan));c=self.p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));self.p.resolve(issue,c);self.claim=self.p.claim(stages=['transcribe'])
+  self.assertIsNone(do_transcribe(self.p,self.claim,self.provider('journal2',disagree=False,polyphonic=True)))
+  self.assertEqual(self.calls,[(SOL,[1],list('SATB'))]*2+[(SOL,[1],['B','Bsolo'])]*2+[(SOL,[2],list('SATB'))]*2)
+  d=dependency(self.p,self.job,'transcribe');layout=polyphony_layout(self.p,self.job)
+  self.assertEqual(dependency(self.p,self.job,'layout'),base)
+  self.assertEqual(d['layout_sha'],digest(layout));self.assertFalse(d['score_verified'])
+  first=d['chunks'][0]['agreed']['bars'][0]['lanes'];self.assertEqual([e['n'] for e in first[-2]['events']],[4]);self.assertEqual([e['n'] for e in first[-1]['events']],[1,3]);self.assertEqual(first[-1]['events'][0]['p'],[])
+  self.assertEqual(d['chunks'][1]['agreed']['bars'][0]['lanes'][-1]['events'][0]['p'],[])
+  reference=self.p.put_artifact(encoded({'format':'ueben-independent-notation-reference-1','source_sha':self.sha,'layout_sha':digest(layout),'method':'independent-visual-source-review','readings':[{'spec':x['spec'],'draft':x['agreed']} for x in d['chunks']]}));self.assertIsNone(do_verify(self.p,self.p.claim(stages=['verify']),reference))
+  from pipeline_compile import prepare_canonical
+  canonical=prepare_canonical(self.p,self.p.claim(stages=['compile']));parsed=json.loads(self.p.artifact(canonical['parsed_sha']).read_text());self.assertEqual(len(parsed['parts']),5)
+ def test_future_polyphonic_system_reads_expanded_scope_on_first_pass(self):
+  from pipeline_notation import polyphony_layout
+  issue=do_transcribe(self.p,self.claim,self.provider('journal',disagree=False,polyphonic=True))
+  base=dependency(self.p,self.job,'layout');row=self.p.pending_reviews()[0]
+  plan={'format':'ueben-polyphony-scope-1','source_sha':self.sha,'crop_sha':base['chunks'][0]['crop_sha'],'method':'independent-visual-source-review','lanes':[{'parent':'B','lane':'Bsolo','part':'B1','label':'Bass solo','role':'upper-solo-lower-chorus','bars':[1,2]}]}
+  a=self.p.put_artifact(encoded(plan));c=self.p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));self.p.resolve(issue,c);self.claim=self.p.claim(stages=['transcribe'])
+  self.assertIsNone(do_transcribe(self.p,self.claim,self.provider('journal2',disagree=False,polyphonic=True)))
+  self.assertEqual(self.calls,[(SOL,[1],list('SATB'))]*2+[(SOL,[1],['B','Bsolo'])]*2+[(SOL,[2],['S','A','T','B','Bsolo'])]*2)
+  d=dependency(self.p,self.job,'transcribe');self.assertEqual(d['layout_sha'],digest(polyphony_layout(self.p,self.job)))
+  self.assertEqual([e['n'] for e in d['chunks'][1]['agreed']['bars'][0]['lanes'][-1]['events']],[1,3])
+ def test_application_budget_stops_before_generation_and_retains_paid_pass(self):
+  self.p.set_budget(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m'),12300,12300)
+  issue=do_transcribe(self.p,self.claim,self.provider('journal',disagree=False))
+  self.assertIsNotNone(issue);self.assertEqual(self.p.stage(self.job,'transcribe')['state'],'held');self.assertEqual(len(self.calls),1)
+  row=self.p.pending_reviews()[0];evidence=json.loads(self.p.artifact(row['evidence_sha']).read_text())
+  self.assertIn('budget reached before generation',evidence['reason'])
+  counts=self.p.db.execute('SELECT COUNT(*),SUM(actual_micros),SUM(actual_micros IS NULL) FROM api_reservation').fetchone()
+  self.assertEqual(tuple(counts),(1,4000,0))
+  self.assertEqual(self.p.db.execute('SELECT COUNT(*) FROM notation_passes').fetchone()[0],1)
 if __name__=='__main__':unittest.main()

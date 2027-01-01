@@ -46,6 +46,9 @@ def safe_error_label(raw):
 class ProviderError(RuntimeError):
     pass
 
+class ProviderBudgetStop(ProviderError):
+    """No generation submitted for this pass; durable budget exhausted."""
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -150,10 +153,12 @@ class OpenAIProvider:
         if crop.startswith(b"\x89PNG\r\n\x1a\n"): typ="png"
         elif crop.startswith(b"\xff\xd8\xff"): typ="jpeg"
         else: raise ProviderError("Remote input must be an original PNG/JPEG crop")
-        if model not in RATES or self.calls>=self.max_calls:
-            raise ProviderError("Model or API call budget exceeded")
+        if model not in RATES:
+            raise ProviderError("Unapproved model")
+        if self.calls>=self.max_calls:
+            raise ProviderBudgetStop("API call budget exceeded")
         if self.reserved>=self.limit:
-            raise ProviderError("API budget exhausted")
+            raise ProviderBudgetStop("API budget exhausted")
         rate_in,rate_out=RATES[model]
         common={
             "model":model,
@@ -188,10 +193,13 @@ class OpenAIProvider:
             raise ProviderError("API count missing or exceeds input limit")
         worst=(Decimal(n)*rate_in+Decimal(self.max_output_tokens)*rate_out)/MILLION
         if self.reserved+worst>self.limit:
-            raise ProviderError("Next request exceeds remaining estimated USD budget")
+            raise ProviderBudgetStop("Next request exceeds remaining estimated USD budget")
         if request_key is not None:
+            from pipeline import BudgetInsufficient
             try:
                 ledger.reserve_api(job,stage,token,request_key,int(worst*MILLION))
+            except BudgetInsufficient as exc:
+                raise ProviderBudgetStop("Application budget blocked generation") from exc
             except ValueError as exc:
                 raise ProviderError("Pipeline budget blocked paid request") from exc
         # Reserve worst-case cost BEFORE submitting; retain it if outcome unclear.

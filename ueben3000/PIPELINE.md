@@ -317,3 +317,27 @@ rollback based on a network failure. The runner enables these adapters only
 when explicitly configured. The real member-facing cutover still requires
 actual protected player and authorized Drive/Fly acceptance. No protected
 music or operational secrets are included in Git.
+
+### Independently timed solo or divisi on a single printed staff
+
+Do not force two independent rhythms into a chord-head sequence. If both
+independent readings explicitly report overlapping rhythms, hold before
+making additional monophonic Astra requests. A source-bound independent
+scope review declares the printed parent, supplemental voice identity,
+explicit upper/lower role, and exact active bar labels. The original
+layout receipt, crop bytes, paid responses, and source hash stay immutable.
+An expanded layout is derived from that durable reviewed scope. Outside the
+reviewed active range a supplemental voice is silent; within it, independent
+per-voice durations, lyrics and ties must be validated, never inferred.
+Retain existing unaffected parent readings; reread only affected staves
+with the two-line schema. Subsequent new split systems use paired expanded
+Sol readings from the outset; only unresolved regions escalate. Full
+cross-system tie continuity, independent source review, compile, and audio
+gates remain mandatory. Unsupported additional voices or uncertain scope
+are held rather than flattened.
+
+A refusal by the application's worst-case reservation gate is a distinct
+pre-generation budget stop, not an ambiguous remote failure. Hold the
+exact current source crop and any already-paid passes for independent
+review without increasing spend. Uncertain API transport/response status
+still requires reconciliation and is never automatically replayed.

@@ -3,12 +3,12 @@ import json,tempfile
 from pathlib import Path
 from pipeline import require,digest
 from pipeline_intake import encoded
-from pipeline_notation import dependency,hold,receipt
+from pipeline_notation import dependency,polyphony_layout,hold,receipt
 from package_player import checked_png
 
 def do_display(p,claim,geometry_sha=None):
     require(claim['stage']=='display','Wrong display claim');p.owned(claim['job'],'display',claim['token'])
-    layout=dependency(p,claim['job'],'layout');verified=dependency(p,claim['job'],'verify')
+    layout=polyphony_layout(p,claim['job']);verified=dependency(p,claim['job'],'verify')
     require(verified['source_sha']==layout['source_sha'] and verified['layout_sha']==digest(layout) and verified['score_verified'] is True,'Unverified display source')
     if claim.get('correction_sha'):
         c=json.loads(p.artifact(claim['correction_sha']).read_text());require(c['format']=='ueben-review-correction-1','Wrong display correction');geometry_sha=c['artifact_sha']

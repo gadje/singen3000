@@ -51,6 +51,9 @@ GATES = {
     "live_verify": {"live_revision", "private_access", "asset_hashes"},
 }
 
+class BudgetInsufficient(ValueError):
+    """Worst-case reservation refused before generation; no external effect."""
+
 def require(ok, msg):
     if not ok:
         raise ValueError(msg)
@@ -420,8 +423,8 @@ class Pipeline:
                     FROM api_reservation WHERE month=?""",(month,)).fetchone()[0]
             score=self.db.execute("""SELECT COALESCE(SUM(COALESCE(actual_micros,maximum_micros)),0)
                     FROM api_reservation WHERE source_sha=?""",(source,)).fetchone()[0]
-            require(spent+maximum_micros<=policy["monthly_micros"] and
-                    score+maximum_micros<=policy["default_score_micros"],"Budget insufficient")
+            if spent+maximum_micros>policy["monthly_micros"] or score+maximum_micros>policy["default_score_micros"]:
+                raise BudgetInsufficient("Budget insufficient")
             self.db.execute("INSERT INTO api_reservation VALUES(?,?,?,?,?,?,NULL,NULL,?,NULL)",
                             (request_key,job,stage,source,month,maximum_micros,now()))
             self.event(job,stage,"api_reserved",request_key)
