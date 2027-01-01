@@ -4,7 +4,7 @@ Run once on the exact staging volume after the owner has provisioned a
 dedicated, folder-shared Viewer service account. No new or changed IDs in
 secrets. Only aggregate counts in stdout.
 """
-import contextlib,os,signal,json
+import contextlib,os,signal,json,re
 from pathlib import Path
 from drive_identity import DriveIdentity
 from drive_source import DriveReader
@@ -36,8 +36,31 @@ def main():
         result=probe(db,cfg,DriveReader(identity.token))
     print('DRIVE_AUTHORIZED_METADATA_PROOF:'+os.environ.get('UEBEN_TEST_RUN_NONCE','local'),json.dumps(result,sort_keys=True),flush=True)
 
+# Never transmit exception bodies, credential details, file IDs or filenames.
+SAFE_DIAGNOSTIC={
+ 'Dedicated Drive identity token failed; reconcile credential/access':'TOKEN_FAILED',
+ 'Expected authorized ordinary Drive folder, not shared drive':'ROOT_FOLDER_MISMATCH',
+ 'Invalid authoritative owner metadata':'OWNER_METADATA_UNAVAILABLE',
+ 'Authorized and previous metadata coverage differ; reconcile':'COVERAGE_MISMATCH',
+ 'Metadata changed during mapping':'METADATA_CHANGED',
+ 'Owner mapping is inconsistent or would widen the approved filter':'OWNER_MAPPING_MISMATCH',
+ 'Folder tree differs; reconcile before ownership mapping':'FOLDER_TREE_MISMATCH',
+ 'Incomplete authorized listing':'INCOMPLETE_LISTING',
+ 'Unexpected folder metadata or shared-drive item':'FOLDER_METADATA_MISMATCH',
+ 'Insufficient independent owner mapping examples':'INSUFFICIENT_OWNER_EXAMPLES',
+ 'Invalid owner proof':'INVALID_OWNER_PROOF',
+ 'Drive configuration changed; explicit queue migration required':'CONFIG_CHANGED',
+ 'Missing dedicated Drive identity':'IDENTITY_MISSING',
+ 'Only an explicitly provisioned dedicated service-account key is supported':'IDENTITY_FORMAT'
+}
+def diagnostic(exc):
+    msg=str(exc)
+    if msg in SAFE_DIAGNOSTIC:return SAFE_DIAGNOSTIC[msg]
+    match=re.fullmatch(r'Authorized Drive source HTTP ([1-5][0-9]{2})',msg)
+    if match:return 'DRIVE_HTTP_'+match.group(1)
+    return type(exc).__name__ if type(exc).__name__ in ('ValueError','RuntimeError','KeyError','TypeError','OperationalError','InvalidDraft','URLError','SSLError') else 'UNKNOWN_FAILURE'
 if __name__=='__main__':
     try:main()
     except Exception as exc:
-        print('DRIVE_AUTHORIZED_METADATA_FAILED:'+os.environ.get('UEBEN_TEST_RUN_NONCE','local'),type(exc).__name__,flush=True)
+        print('DRIVE_AUTHORIZED_METADATA_FAILED:'+os.environ.get('UEBEN_TEST_RUN_NONCE','local'),diagnostic(exc),flush=True)
         raise SystemExit(1) from None

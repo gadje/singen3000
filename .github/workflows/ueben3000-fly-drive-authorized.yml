@@ -40,13 +40,12 @@ jobs:
           digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
           [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}$ ]]
           echo "ref=$digest" >> "$GITHUB_OUTPUT"
-      - name: Verify dedicated Drive Viewer identity without score download
+      - name: Reconcile existing read-only Drive identity; no secret write
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           STAGING_IMAGE: ${{ steps.image.outputs.ref }}
-          UEBEN_DRIVE_SERVICE_ACCOUNT: ${{ secrets.UEBEN_DRIVE_SERVICE_ACCOUNT }}
         working-directory: ueben3000
-        run: python3 fly_drive_authorized_orchestrate.py
+        run: python3 fly_drive_authorized_orchestrate.py --metadata-only-existing
       - name: Remove registry credentials
         if: always()
         run: docker logout registry.fly.io

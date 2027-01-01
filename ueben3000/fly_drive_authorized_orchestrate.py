@@ -1,5 +1,5 @@
 """One exact Drive metadata-only staging boot; add only dedicated Viewer identity."""
-import json,os,re,secrets,subprocess,time
+import json,os,re,secrets,subprocess,time,sys
 from fly_finalize_repair_orchestrate import APP,MID,VID,OLD_IMAGE,api,machine,verify,wait_state,need
 from drive_identity import parse_service_account
 PRIOR={'UEBEN_STAGE_SERVICES','UEBEN_DRIVE_CONFIG'}
@@ -29,14 +29,20 @@ def main():
     need(len(ms)==len(vs)==1 and ms[0]['id']==MID and vs[0]['id']==VID,'Unexpected staging resources')
     v=api('GET','/volumes/'+VID);need(v.get('encrypted') is True and v.get('size_gb')==10 and v.get('attached_machine_id')==MID,'Wrong encrypted volume')
     m=machine();prior=verify(m);need(m.get('state')=='stopped' and not prior.get('files') and (m.get('image_ref') or {}).get('digest')==OLD_IMAGE.split('@')[1],'Expected stopped original image')
-    version=provision(api,os.environ.get(NEW,''))
+    existing=sys.argv[1:]==['--metadata-only-existing']
+    need(existing or len(sys.argv)==1,'Unknown orchestration mode')
+    # An earlier proven secret write already completed. Reconcile only the
+    # exact three names/digests, never repeat the write or apply new values.
+    existing_digests=digests(api('GET','/secrets'),PRIOR|{NEW}) if existing else None
+    version=None if existing else provision(api,os.environ.get(NEW,''))
+    secrets_version={} if version is None else {'min_secrets_version':version}
     after=machine();need(after.get('version')==m.get('version') and after.get('state')=='stopped' and verify(after)==prior,'Concurrent machine change; reconcile')
     nonce=secrets.token_hex(16);cfg={**prior,'image':image,'files':[],'env':{**(prior.get('env') or {}),'UEBEN_TEST_RUN_NONCE':nonce}}
     marker=re.compile(r'DRIVE_AUTHORIZED_METADATA_PROOF:'+nonce+r' (\{[^\n]+\})')
     attempted=False
     try:
         attempted=True
-        api('POST','/machines/'+MID,{'config':cfg,'skip_launch':True,'current_version':m['version'],'min_secrets_version':version})
+        api('POST','/machines/'+MID,{'config':cfg,'skip_launch':True,'current_version':m['version'],**secrets_version})
         staged=wait_state({'stopped','created'},180)
         need((staged.get('image_ref') or {}).get('digest')==image.split('@')[1] and verify(staged).get('env',{}).get('UEBEN_TEST_RUN_NONCE')==nonce,'Staged image/nonce differs')
         api('POST','/machines/'+MID+'/start')
@@ -51,7 +57,10 @@ def main():
                     result=json.loads(match.group(1))
                     need(set(result)=={'folders','pdf_records','downloaded_scores','queued_scores'} and 0<result['folders']<=100 and 0<result['pdf_records']<=3000 and result['downloaded_scores']==result['queued_scores']==0,'Unexpected metadata proof')
                     print('DRIVE_AUTHORIZED_METADATA_VERIFIED:',json.dumps(result,sort_keys=True),flush=True);verified=True;break
-                if 'DRIVE_AUTHORIZED_METADATA_FAILED:'+nonce in logs.stdout:raise RuntimeError('Guest reported read-only metadata proof failure')
+                failure=re.search(r'DRIVE_AUTHORIZED_METADATA_FAILED:'+nonce+r' ([A-Za-z0-9_:-]{1,100})',logs.stdout)
+                if failure:
+                    print('DRIVE_AUTHORIZED_METADATA_DIAGNOSTIC:',failure.group(1),flush=True)
+                    raise RuntimeError('Guest reported read-only metadata proof failure')
             time.sleep(8)
         need(verified,'No exact run-scoped metadata proof; reconcile')
     finally:
@@ -64,8 +73,9 @@ def main():
                 if current.get('state') not in ('stopped','created'):
                     subprocess.run(['flyctl','machine','stop',MID,'-a',APP],check=True,timeout=90,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                     current=wait_state({'stopped'},90)
-                api('POST','/machines/'+MID,{'config':{**prior,'image':OLD_IMAGE,'files':[]},'skip_launch':True,'current_version':current['version'],'min_secrets_version':version})
+                api('POST','/machines/'+MID,{'config':{**prior,'image':OLD_IMAGE,'files':[]},'skip_launch':True,'current_version':current['version'],**secrets_version})
                 clean=wait_state({'stopped','created'},180)
                 need((clean.get('image_ref') or {}).get('digest')==OLD_IMAGE.split('@')[1] and not verify(clean).get('files') and verify(clean).get('env',{})==(prior.get('env') or {}),'Original stopped configuration not restored')
                 print('STAGING_RESTORED: stopped original image; queue and volume retained',flush=True)
+            if existing:need(digests(api('GET','/secrets'),PRIOR|{NEW})==existing_digests,'Existing secret metadata changed; reconcile')
 if __name__=='__main__':main()
