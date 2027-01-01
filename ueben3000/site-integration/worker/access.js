@@ -1,3 +1,6 @@
+import {revisionPublish} from './revision-publish.js'
+import {registerSource} from './source-register.js'
+import {reviewRelay} from './review-relay.js'
 import {pieces} from './pieces.js'
 import {queuePublish} from './queue-publish.js'
 import {splitPublish} from './split-publish.js'
@@ -8,6 +11,9 @@ export async function gate(request,env,manifest,html){
  const path=new URL(request.url).pathname
  const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex'}
  const fail=status=>new Response(null,{status,headers})
+ if(path==='/source-register')return registerSource(request,env)
+ if(path==='/review-relay')return reviewRelay(request,env)
+ if(path==='/revision-publish')return revisionPublish(request,env)
  if(path==='/render-publish')return splitPublish(request,env,headers)
  if(path==='/queue-publish')return queuePublish(request,env,headers)
  if(path==='/pieces')return pieces(request,env,headers)

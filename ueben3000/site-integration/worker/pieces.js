@@ -1,5 +1,5 @@
 import {valid} from './queue.js'
-import {streamSplitPlayer} from './split-storage.js'
+import {streamSplitPlayer,manifestPath,readManifest} from './split-storage.js'
 const max=22*1024*1024
 export function checkMetadata(d){
  const check=(ok,msg)=>{if(!ok)throw Error(msg)}
@@ -44,12 +44,15 @@ export async function pieces(req,env,headers){
  const read=req.method==='GET'
  if(!await valid(token,env,read?'listen':'upload'))return send({message:'Please sign in again.'},401)
  const bucket=env.BUCKET,prefix='players/',id=new URL(req.url).searchParams.get('id')
+ const slot=async ident=>env.UEBEN_REVISION_ENABLED==='1'?await env.DB.prepare('SELECT package_hash FROM player_slots WHERE source=?').bind(ident).first():null
  if(read&&id){
   if(!/^[a-f0-9]{64}$/.test(id))return send({},400)
   const obj=await bucket.get(prefix+id)
   if(!obj)return send({},404)
   if(obj.customMetadata?.storage==='split-v1'){
    if(!env.DB||!(await env.DB.prepare("SELECT id FROM score_queue WHERE id=? AND status='Published'").bind(id).first()))return send({},404)
+   const selected=await slot(id);
+   if(selected)return streamSplitPlayer(await bucket.get(manifestPath(id,selected.package_hash)),bucket,id,headers,selected.package_hash);
    return streamSplitPlayer(obj,bucket,id,headers)
   }
   return new Response(obj.body,{headers:{...headers,'Content-Type':'application/json'}})
@@ -60,7 +63,10 @@ export async function pieces(req,env,headers){
    page=await bucket.list({prefix,include:['customMetadata'],cursor:page?.cursor})
    for(const obj of page.objects){const {storage,packageHash,...display}=obj.customMetadata||{};const ident=obj.key.slice(prefix.length)
     if(storage==='split-v1'&&(!env.DB||!(await env.DB.prepare("SELECT id FROM score_queue WHERE id=? AND status='Published'").bind(ident).first())))continue
-    items.push({id:ident,...display})
+    const selected=storage==='split-v1'?await slot(ident):null;
+    if(selected){
+     try{const d=await readManifest(await bucket.get(manifestPath(ident,selected.package_hash)),ident,selected.package_hash);checkMetadata(d.metadata);items.push({id:ident,title:d.metadata.title,composer:d.metadata.composer,parts:String(d.metadata.voices.length),seconds:String(Math.round(d.metadata.starts.at(-1))),bpm:String(d.metadata.bpm)});}catch{return send({message:'Player unavailable'},503);}
+    }else items.push({id:ident,...display})
    }
   }while(page.truncated)
   return send(items)

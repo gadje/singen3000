@@ -40,9 +40,9 @@ async function* playerChunks(d,bucket,id,hash){
  }
  yield enc.encode(']}');
 }
-export async function streamSplitPlayer(obj,bucket,id,headers){
+export async function streamSplitPlayer(obj,bucket,id,headers,explicitHash=null){
  try{
-  const hash=obj.customMetadata?.packageHash,d=await readManifest(obj,id,hash);
+  const hash=explicitHash||obj.customMetadata?.packageHash,d=await readManifest(obj,id,hash);
   // A missing object must not produce an apparently complete player response.
   for(let i=0;i<d.audio.length;i++){const part=await bucket.head(stemPath(id,hash,i));if(!part||part.size!==d.audio[i].bytes)throw Error('Missing audio');}
   const iterator=playerChunks(d,bucket,id,hash);

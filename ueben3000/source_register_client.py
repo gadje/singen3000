@@ -16,7 +16,7 @@ class SourceRegistrar:
         self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
     def upload(self,source,key,name,pdf):
         require(ishash(source) and ishash(key),'Invalid source capability')
-        headers={'Authorization':'Bearer '+self.secret,'Content-Type':'application/pdf','X-Source-SHA256':source,'X-Score-Job-Key':key,'X-Name':urllib.parse.quote(name,safe='')}
+        headers={'User-Agent':'Ueben3000SourceRegistration/1.0','Accept':'application/json','Authorization':'Bearer '+self.secret,'Content-Type':'application/pdf','X-Source-SHA256':source,'X-Score-Job-Key':key,'X-Name':urllib.parse.quote(name,safe='')}
         if self.platform_token:headers['OAI-Sites-Authorization']='Bearer '+self.platform_token
         try:
             with self.opener.open(urllib.request.Request(self.url,data=pdf,headers=headers,method='POST'),timeout=90) as r:
