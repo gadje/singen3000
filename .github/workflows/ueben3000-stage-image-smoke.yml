@@ -25,7 +25,7 @@ jobs:
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: flyctl auth docker
-      - name: Build temporary code-only image locally; do not push
+      - name: Build temporary code-only image (non-root read access, complete validators)
         shell: bash
         run: |
           set -euo pipefail

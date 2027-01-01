@@ -1,7 +1,7 @@
 """No-network smoke of the real overlay dependencies, as non-root user."""
 import os,subprocess
 from pathlib import Path
-import numpy,scipy,onnxruntime
+import numpy,scipy,onnxruntime,google.auth
 from PIL import Image
 from playwright.sync_api import sync_playwright
 from pipeline_compile import native_profile
@@ -12,7 +12,7 @@ def main():
     assert os.getuid()==10001 and not any(os.environ.get(k) for k in ('FLY_API_TOKEN','OPENAI_API_KEY','UEBEN_STAGE_SERVICES'))
     assert native_profile()['format']=='ueben-native-profile-1'
     assert 'publish' not in STAGES and 'live_verify' not in STAGES
-    for cmd in (['pdfinfo','-v'],['pdftoppm','-v'],['ffmpeg','-version'],['node','--version']):
+    for cmd in (['pdfinfo','-v'],['pdftoppm','-v'],['ffmpeg','-version'],['node','--version'],['node','--input-type=module','-e',"await import('./site-integration/worker/pieces.js'); await import('./site-source/worker/pieces.js')"]):
         subprocess.run(cmd,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])

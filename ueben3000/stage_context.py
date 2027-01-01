@@ -8,16 +8,17 @@ FILES=tuple('''stage_executor.py stage_services.py pipeline.py pipeline_runner.p
 pipeline_intake.py pipeline_notation.py pipeline_compile.py pipeline_display.py
 pipeline_native.py pipeline_pcm.py preview_client.py preview_browser.py
 review_client.py review_exchange.py history_bootstrap.py drive_intake.py drive_preview.py
-drive_source.py gpt_score.py gpt_notation.py gpt_checkpoint.py gpt_provider.py
+drive_source.py drive_identity.py drive_authorized_inventory.py fly_drive_authorized_probe.py drive-requirements.txt gpt_score.py gpt_notation.py gpt_checkpoint.py gpt_provider.py
 gpt_layout.py gpt_real_benchmark.py gpt_real_resume.py localized_review.py
-worker.py job_format.py render_job.py native_render.py native_repair.py repair_job.py repair_d3.py
+worker.py smoke_job.py job_format.py render_job.py native_render.py native_repair.py repair_job.py repair_d3.py
 score_xml.py score_prepare.py package_player.py package_split.py publish_split.py
 validate_player.mjs validate_split.mjs
 runtime/runtime-manifest.json runtime/preferences.json runtime/synthesis-quality.json
 runtime/d3_native.py runtime/native_variance.py runtime/native_integrity.py
 runtime/rest_cleanup.py runtime/renderer.py runtime/restore.py runtime/verify.py
 runtime/requirements.txt site-source/package.json site-source/worker/pieces.js
-site-source/worker/queue.js stage_image_probe.py'''.split())
+site-source/worker/queue.js site-integration/package.json
+site-integration/worker/pieces.js site-integration/worker/queue.js site-integration/worker/split-storage.js stage_image_probe.py'''.split())
 
 def build(destination):
     destination=Path(destination);require(not destination.exists() or destination.is_dir() and not destination.is_symlink() and not any(destination.iterdir()),'Expected empty context directory')
