@@ -34,10 +34,10 @@ def main():
     os.chown(root,10001,10001);os.chmod(root,0o700);os.setgroups([]);os.setgid(10001);os.setuid(10001)
     with exclusive(root/'pipeline-controller.lock'),contextlib.closing(connect(root/'drive-intake')) as db,contextlib.closing(DriveIdentity(raw)) as identity:
         result=probe(db,cfg,DriveReader(identity.token))
-    print('DRIVE_AUTHORIZED_METADATA_PROOF:',json.dumps(result,sort_keys=True),flush=True)
+    print('DRIVE_AUTHORIZED_METADATA_PROOF:'+os.environ.get('UEBEN_TEST_RUN_NONCE','local'),json.dumps(result,sort_keys=True),flush=True)
 
 if __name__=='__main__':
     try:main()
     except Exception as exc:
-        print('DRIVE_AUTHORIZED_METADATA_FAILED:',type(exc).__name__,flush=True)
+        print('DRIVE_AUTHORIZED_METADATA_FAILED:'+os.environ.get('UEBEN_TEST_RUN_NONCE','local'),type(exc).__name__,flush=True)
         raise SystemExit(1) from None
