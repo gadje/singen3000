@@ -40,7 +40,7 @@ jobs:
           digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
           [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}$ ]]
           echo "ref=$digest" >> "$GITHUB_OUTPUT"
-      - name: Identify exact Google API error; no secret write
+      - name: Verify enabled Drive API and owner mapping; no secret write
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           STAGING_IMAGE: ${{ steps.image.outputs.ref }}
