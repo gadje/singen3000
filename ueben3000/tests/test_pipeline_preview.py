@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 from preview_client import PreviewClient,stage_player,materialize
 from preview_browser import probe
+from member_browser import probe_member
 from pipeline_native import do_render,do_audio_qa,do_package
 from pipeline_notation import dependency
 from pipeline_publish import Publisher,LiveReader
@@ -70,4 +71,5 @@ class PreviewTests(unittest.TestCase):
    run.reconcile_publication(self.j,'publish')
    self.assertEqual(run.run_one(['live_verify'])['state'],'done')
    final=dependency(self.p,self.j,'live_verify');self.assertTrue(final['readback']['private_access']);self.assertEqual(final['readback']['package'],stage['readback']['package'])
+   probe_member(prod['url'],stage['readback']['source'],prod['password'],4,chromium=os.environ.get('UEBEN_CHROMIUM_PATH'))
 if __name__=='__main__':unittest.main()

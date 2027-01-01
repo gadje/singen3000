@@ -33,3 +33,6 @@ __pycache__/
 /player*.json
 /layout*.json
 /metadata*.json
+
+# Generated isolated encrypted member fixture, never store even test keys.
+site-integration/tests/member-fixture-generated.mjs

@@ -35,7 +35,7 @@ jobs:
           cd site-integration
           npm ci --no-audit --no-fund
           node tests/build-preview-script.mjs
-      - name: Full original technical fixture with interrupted-stage recovery and publication readback
+      - name: Full original technical fixture, interrupted recovery and existing member browser regression
         env:
           UEBEN_BROWSER_TEST: '1'
           PYTHONPATH: '.:tests'
