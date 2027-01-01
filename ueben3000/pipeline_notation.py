@@ -202,6 +202,27 @@ def do_transcribe(p,claim,provider):
     artifact=p.put_artifact(encoded({'format':'ueben-pipeline-transcription-draft-1','source_sha':layout['source_sha'],'layout_sha':digest(layout),'chunks':records,'score_verified':False}))
     receipt(p,claim,artifact);return None
 
+def receive_layout_page_correction(p,claim,item,outer,row):
+    from gpt_layout import validate_proposal
+    require(set(item)=={'format','source_sha','scope_sha','page','crop_sha','geometry','method'} and item['method']=='independent-visual-source-review','Invalid page-local correction')
+    require(type(item['page']) is int and item['page']>=1 and ishash(item['scope_sha']),'Invalid corrected page')
+    _,source=source_manifest(p,claim['job'])
+    require(item['source_sha']==source['source_sha'],'Page correction source differs')
+    scope=json.loads(p.artifact(item['scope_sha']).read_text())
+    require(scope['format']=='ueben-layout-input-1' and scope['scope']['source_sha256']==source['source_sha'],'Page correction original scope differs')
+    evidence=json.loads(p.artifact(row['evidence_sha']).read_text())
+    require(item['crop_sha'] in evidence['artifacts'],'Page correction outside exact review crop')
+    pass_ids={f"layout:page:{item['page']}:sol:{k}" for k in (1,2)}
+    observed={r['pass_id'] for r in p.db.execute('SELECT pass_id,artifact_sha FROM notation_passes WHERE job=? AND stage=?',(claim['job'],'layout')) if r['artifact_sha'] in evidence['artifacts']}
+    require(observed==pass_ids,'Page correction does not match both original readings')
+    validate_proposal({'systems':item['geometry'],'issues':[]})
+    p.db.execute('CREATE TABLE IF NOT EXISTS layout_page_corrections(job TEXT NOT NULL,page INTEGER NOT NULL,scope_sha TEXT NOT NULL,crop_sha TEXT NOT NULL,artifact_sha TEXT NOT NULL,PRIMARY KEY(job,page))')
+    with tx(p.db):
+        old=p.db.execute('SELECT * FROM layout_page_corrections WHERE job=? AND page=?',(claim['job'],item['page'])).fetchone()
+        require(old is None or old['artifact_sha']==outer['artifact_sha'],'Different retained page correction')
+        p.db.execute('INSERT OR IGNORE INTO layout_page_corrections VALUES(?,?,?,?,?)',(claim['job'],item['page'],item['scope_sha'],item['crop_sha'],outer['artifact_sha']))
+    return item['scope_sha']
+
 def do_layout_propose(p,claim,scope_sha,provider):
     """Independent per-page geometry from a source-bound metadata scope.
 
@@ -210,20 +231,37 @@ def do_layout_propose(p,claim,scope_sha,provider):
     Page readings determine actual systems and durations. Agreeing, complete
     proposals progress without a blanket sign-off; failed pages go to Dot.
     """
-    from gpt_layout import validate_scope,validate_page_spec,merge,PROMPT as LP,PAGE_SCHEMA
+    from gpt_layout import validate_scope,validate_page_spec,validate_proposal,merge,PROMPT as LP,PAGE_SCHEMA
     from gpt_score import raster_page
     require(claim['stage']=='layout','Wrong layout claim');p.owned(claim['job'],'layout',claim['token']);_,source=source_manifest(p,claim['job']);q=json.loads(p.artifact(scope_sha).read_text());require(set(q)=={'format','scope','marks','scope_evidence_sha'} and q['format']=='ueben-layout-input-1','Missing source metadata scope')
     s=validate_scope(q['scope']);require(s['source_sha256']==source['source_sha'],'Scope source differs')
     proof=json.loads(p.artifact(q['scope_evidence_sha']).read_text());require(proof=={'format':'ueben-layout-input-evidence-1','source_sha':source['source_sha'],'scope_sha':digest(s),'marks_sha':digest(q['marks']),'method':'verified-existing-source-or-independent-visual-review'},'Source metadata evidence differs')
+    p.db.execute('CREATE TABLE IF NOT EXISTS layout_page_corrections(job TEXT NOT NULL,page INTEGER NOT NULL,scope_sha TEXT NOT NULL,crop_sha TEXT NOT NULL,artifact_sha TEXT NOT NULL,PRIMARY KEY(job,page))')
     reader=PassReader(p,claim,provider);n=inspect_pdf(p.artifact(source['source_sha']));bar=s['first_bar'];meter=None;chunks=[];bars=[];roles=[];page_receipts=[]
     with tempfile.TemporaryDirectory(dir=p.root) as d:
         for i in range(1,n+1):
             target=Path(d)/f'{i:04d}.png';raster_page(p.artifact(source['source_sha']),i,target);raw=target.read_bytes();h=p.put_artifact(raw)
             spec=validate_page_spec({'format':'ueben-layout-page-1','source_sha256':source['source_sha'],'crop_sha256':h,'page':i,'lanes':[l['lane'] for l in s['lanes']],'previous_meter':meter,'render_permission_confirmed':True});passes=[];ph=[]
-            for k in (1,2):
-                v,phash=reader.read(spec,raw,SOL,f'layout:page:{i}:sol:{k}',LP,PAGE_SCHEMA,layout=True);passes.append(v);ph.append(phash)
-            geometry=merge(passes[0]['normalized'],passes[1]['normalized']) if all(v['valid'] for v in passes) else None
-            if geometry is None:return hold(p,claim,'Independent page geometry disagrees; inspect this page',[h,*ph])
+            corrected=p.db.execute('SELECT * FROM layout_page_corrections WHERE job=? AND page=?',(claim['job'],i)).fetchone()
+            if corrected:
+                require(corrected['scope_sha']==scope_sha and corrected['crop_sha']==h,'Corrected page source or scope changed')
+                item=json.loads(p.artifact(corrected['artifact_sha']).read_text());geometry=validate_proposal({'systems':item['geometry'],'issues':[]})
+                ph.append(corrected['artifact_sha'])
+            else:
+                for k in (1,2):
+                    # Retain exact original prompt for existing paid passes;
+                    # clarify issues for new pages without replaying old ones.
+                    ident=f'layout:page:{i}:sol:{k}'
+                    existing=p.db.execute('SELECT scope_sha FROM notation_passes WHERE job=? AND stage=? AND pass_id=?',(claim['job'],'layout',ident)).fetchone()
+                    prior_prompt=existing is not None and existing['scope_sha']==digest({'model':SOL,'spec':spec,'prompt':LP,'schema':PAGE_SCHEMA,'layout':True,'staff':False})
+                    if existing is None and provider is not None:
+                        # Old reservation may exist without a notation_pass row
+                        # after interruption. Recovery refuses ambiguous replay.
+                        prior_prompt=provider.recover_pass(SOL,LP,spec,raw,PAGE_SCHEMA,ident,layout=True) is not None
+                    prompt=LP if prior_prompt else LP+"\nOnly put genuinely unresolved geometry, meter, bar counting or scope in issues. Informational observations, normal carried meter, a pickup with known duration, and clear performance instructions are not unresolved layout issues; return issues=[] when geometry is complete."
+                    v,phash=reader.read(spec,raw,SOL,ident,prompt,PAGE_SCHEMA,layout=True);passes.append(v);ph.append(phash)
+                geometry=merge(passes[0]['normalized'],passes[1]['normalized']) if all(v['valid'] for v in passes) else None
+                if geometry is None:return hold(p,claim,'Independent page geometry disagrees; inspect this page',[h,scope_sha,*ph])
             roles.append('music' if geometry else 'nonmusic');page_receipts.extend(ph)
             for system in geometry:
                 ids=[]
@@ -250,6 +288,9 @@ def do_layout(p,claim,scope_sha,provider=None):
         require(isinstance(value,dict) and isinstance(evidence,dict) and value.get('format') in ('ueben-layout-reviewed-1','ueben-layout-input-1'),'Invalid layout bundle scope')
         require(value.get('scope_evidence_sha')==sha(encoded(evidence)),'Layout evidence digest differs')
         p.put_artifact(encoded(evidence));scope_sha=p.put_artifact(encoded(value));kind=value['format']
+    if kind=='ueben-layout-page-correction-1':
+        require(claim.get('correction_sha'),'Page correction must come from a resolved review')
+        scope_sha=receive_layout_page_correction(p,claim,scope,outer,row);kind='ueben-layout-input-1'
     if kind=='ueben-layout-reviewed-1':return do_layout_from_manifest(p,claim,scope_sha)
     if kind=='ueben-layout-input-1':return do_layout_propose(p,claim,scope_sha,provider)
     raise ValueError('Unsupported layout evidence')

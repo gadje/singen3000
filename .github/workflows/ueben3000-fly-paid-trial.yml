@@ -43,7 +43,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/paid-trial-venv"
           "$RUNNER_TEMP/paid-trial-venv/bin/python" -m pip install --no-cache-dir cryptography==50.0.0
-      - name: Run source-bound private trial with hard $2 cap
+      - name: Resume from verified page correction under unchanged $2 cap
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

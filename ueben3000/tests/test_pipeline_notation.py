@@ -2,7 +2,7 @@ import datetime,json,tempfile,unittest
 from pathlib import Path
 from pipeline import Pipeline,digest
 from pipeline_intake import admit,encoded,do_source,do_rights,attach_rights
-from pipeline_notation import do_layout_from_manifest,do_layout_propose,do_transcribe,do_verify,dependency
+from pipeline_notation import do_layout_from_manifest,do_layout_propose,do_layout,do_transcribe,do_verify,dependency
 from gpt_provider import OpenAIProvider
 from gpt_notation import SOL,ASTRA
 from test_gpt_score import fixture,manifest
@@ -15,8 +15,8 @@ class NotationPipeline(unittest.TestCase):
   access=self.p.put_artifact(encoded({'format':'ueben-source-access-1','source_sha':self.sha,'origin':o,'authorized_source':True,'purpose':'private-rehearsal-preparation'}));self.job=admit(self.p,raw,o,access,getattr(self,'profile_sha','a'*64))[0];do_source(self.p,self.p.claim(stages=['source']))
   rs={'private_render_permission':True,'allow_remote_transcription':True,'distribution_permission':getattr(self,'distribution_permission',False)};eh=self.p.put_artifact(encoded({'format':'ueben-permission-evidence-1','source_sha':self.sha,**rs}));rh=self.p.put_artifact(encoded({'format':'ueben-rights-1','source_sha':self.sha,**rs,'permission_evidence_sha':eh}));attach_rights(self.p,self.job,rh);do_rights(self.p,self.p.claim(stages=['rights']))
   bands={'S':[500,2400],'A':[2500,4700],'T':[4800,7100],'B':[7200,9700]};g=[None,None] if self._testMethodName=='test_fresh_staff_geometry_on_demand' else [[bands,bands],[bands,bands]];roles=['music'];proof=self.p.put_artifact(encoded({'format':'ueben-layout-evidence-1','source_sha':self.sha,'manifest_sha':digest(self.m),'page_roles_sha':digest(roles),'staff_bands_sha':digest(g),'method':'verified-existing-source-or-independent-visual-review'}));scope=self.p.put_artifact(encoded({'format':'ueben-layout-reviewed-1','source_sha':self.sha,'manifest':self.m,'page_roles':roles,'staff_bands':g,'scope_evidence_sha':proof}))
-  if self._testMethodName!='test_fresh_page_proposal':do_layout_from_manifest(self.p,self.p.claim(stages=['layout']),scope)
-  self.claim=self.p.claim(stages=['layout'] if self._testMethodName=='test_fresh_page_proposal' else ['transcribe']);self.p.set_budget(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m'),1_000_000,1_000_000);self.calls=[];self.sol_count={}
+  if self._testMethodName not in ('test_fresh_page_proposal','test_page_correction_retains_paid_passes'):do_layout_from_manifest(self.p,self.p.claim(stages=['layout']),scope)
+  self.claim=self.p.claim(stages=['layout'] if self._testMethodName in ('test_fresh_page_proposal','test_page_correction_retains_paid_passes') else ['transcribe']);self.p.set_budget(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m'),1_000_000,1_000_000);self.calls=[];self.sol_count={}
  def tearDown(self):self.p.close();self.temp.cleanup()
  def provider(self,name,disagree=True,fail_local=False,chordal=False):
   def mock(path,body):
@@ -60,6 +60,16 @@ class NotationPipeline(unittest.TestCase):
    self.calls.append(body['model']);return response(values)
   provider=OpenAIProvider(allow_remote=True,budget_usd=1,max_calls=10,max_output_tokens=1024,request=mock);provider.bind_pipeline(self.p,self.claim);provider.start_journal(self.root/'layout-journal');do_layout_propose(self.p,self.claim,sh,provider)
   self.assertEqual(self.calls,[SOL,SOL]);self.assertEqual(self.p.stage(self.job,'layout')['state'],'done');self.assertEqual(len(dependency(self.p,self.job,'layout')['chunks']),2)
+ def test_page_correction_retains_paid_passes(self):
+  scope={'format':'ueben-layout-scope-1','source_sha256':self.sha,'render_permission_confirmed':True,'title':self.m['title'],'composer':self.m['composer'],'bpm':self.m['bpm'],'lanes':self.m['lanes'],'ignored_source_lanes':[],'first_bar':1};marks=self.m['marks'];ev=self.p.put_artifact(encoded({'format':'ueben-layout-input-evidence-1','source_sha':self.sha,'scope_sha':digest(scope),'marks_sha':digest(marks),'method':'verified-existing-source-or-independent-visual-review'}));sh=self.p.put_artifact(encoded({'format':'ueben-layout-input-1','scope':scope,'marks':marks,'scope_evidence_sha':ev}))
+  values={'systems':[{'bbox':[500,1000,4900,8000],'bars':[{'beats':4,'beat_type':4,'quarters_numerator':4,'quarters_denominator':1,'printed_bar':1}]},{'bbox':[4500,1000,9500,8000],'bars':[{'beats':4,'beat_type':4,'quarters_numerator':4,'quarters_denominator':1,'printed_bar':2}]}],'issues':['requires visual review']}
+  def mock(path,body):
+   if path=='/input_tokens':return {'input_tokens':1000}
+   self.calls.append(body['model']);return response(values)
+  provider=OpenAIProvider(allow_remote=True,budget_usd=1,max_calls=10,max_output_tokens=1024,request=mock);provider.bind_pipeline(self.p,self.claim);provider.start_journal(self.root/'layout-journal');issue=do_layout_propose(self.p,self.claim,sh,provider)
+  self.assertEqual(self.p.stage(self.job,'layout')['state'],'held');row=self.p.pending_reviews()[0];evidence=json.loads(self.p.artifact(row['evidence_sha']).read_text());crop=next(h for h in evidence['artifacts'] if self.p.artifact(h).read_bytes().startswith(b'\x89PNG'))
+  a=self.p.put_artifact(encoded({'format':'ueben-layout-page-correction-1','source_sha':self.sha,'scope_sha':sh,'page':1,'crop_sha':crop,'geometry':values['systems'],'method':'independent-visual-source-review'}));c=self.p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));self.p.resolve(issue,c);self.claim=self.p.claim(stages=['layout'])
+  do_layout(self.p,self.claim,None,None);self.assertEqual(self.calls,[SOL,SOL]);self.assertEqual(self.p.stage(self.job,'layout')['state'],'done')
  def test_fresh_staff_geometry_on_demand(self):
   self.assertIsNone(do_transcribe(self.p,self.claim,self.provider('journal')))
   self.assertEqual(self.calls.count((SOL,'geometry',list('SATB'))),2)
