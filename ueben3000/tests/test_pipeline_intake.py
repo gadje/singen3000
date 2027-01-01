@@ -73,6 +73,25 @@ class Intake(unittest.TestCase):
         self.assertFalse(self.p.pending_reviews())
         self.assertIsNone(do_rights(self.p,self.p.claim(stages=["rights"])))
         self.assertEqual(self.p.stage(job,"rights")["state"],"done")
+    def test_encrypted_reviewer_can_supply_missing_permission_evidence(self):
+        from review_exchange import correction_packet,apply_correction,encrypt,decrypt
+        from test_review_exchange import keypair
+        job=self.source();issue=do_rights(self.p,self.p.claim(stages=["rights"]));row=self.p.pending_reviews()[0]
+        evidence={"format":"ueben-permission-evidence-1","source_sha":self.sha,"private_render_permission":True,"allow_remote_transcription":False,"distribution_permission":False}
+        h=hashlib.sha256(encoded(evidence)).hexdigest()
+        decision={**evidence,"format":"ueben-rights-1","permission_evidence_sha":h}
+        payload={"format":"ueben-rights-review-decision-1","decision":decision,"evidence":evidence}
+        bad={**payload,"evidence":{**evidence,"distribution_permission":True}}
+        private,public=keypair()
+        def receive(value):
+            packet=correction_packet(issue,row["evidence_sha"],row["input_sha"],encoded(value))
+            return apply_correction(self.p,issue,decrypt(issue,"correction",encrypt(issue,"correction",packet,public),private))
+        with self.assertRaises(ValueError):receive(bad)
+        self.assertEqual(self.p.stage(job,"rights")["state"],"held")
+        accepted=receive(payload);self.assertEqual(receive(payload),accepted);self.assertEqual(self.p.artifact(h).read_bytes(),encoded(evidence))
+        do_rights(self.p,self.p.claim(stages=["rights"]))
+        proof=json.loads(self.p.artifact(json.loads(self.p.stage(job,"rights")["receipt"])["artifact_sha"]).read_text())
+        self.assertFalse(proof["distribution_permission"]);self.assertFalse(proof["allow_remote_transcription"])
     def test_permission_no_remote_no_paid_counts(self):
         job=self.source()
         attach_rights(self.p,job,self.rights(remote=False))

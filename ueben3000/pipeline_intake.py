@@ -158,5 +158,17 @@ def apply_rights_correction(p,review_id,correction_sha):
             and correction.get("evidence_sha")==row["evidence_sha"],"Correction scope differs")
     # Denied permission is not silently overridden; a conflicting decision
     # must be reconciled explicitly, not cleared by changing the JSON flag.
-    attach_rights(p,row["job"],correction["artifact_sha"])
+    artifact_sha=correction["artifact_sha"]
+    decision=json.loads(p.artifact(artifact_sha).read_text())
+    # An encrypted reviewer correction can carry the exact permission
+    # evidence together with the decision. Foreign artifact hashes alone
+    # need not already exist on the worker; never fabricate the attestation.
+    if decision.get("format")=="ueben-rights-review-decision-1":
+        require(set(decision)=={"format","decision","evidence"},"Malformed rights review bundle")
+        attestation=decision["decision"];evidence=decision["evidence"]
+        require(isinstance(attestation,dict) and isinstance(evidence,dict) and
+                attestation.get("permission_evidence_sha")==hashlib.sha256(encoded(evidence)).hexdigest(),"Permission evidence digest differs")
+        p.put_artifact(encoded(evidence))
+        artifact_sha=p.put_artifact(encoded(attestation))
+    attach_rights(p,row["job"],artifact_sha)
     p.resolve(review_id,correction_sha)
