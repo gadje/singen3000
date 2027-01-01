@@ -401,3 +401,11 @@ source does not suppress the other; no simultaneous notes are deduplicated.
 Canonical parsing still verifies ties, durations and the final exact voice
 grid. This permits an independently timed lower voice on a brief passage
 to use the same numbered voice as chordal divisi elsewhere.
+
+Pronunciation review evidence includes the exact locked phone-token inventory
+for each selected voice model. Explicitly approved syllables and continuations
+are checked against that inventory and canonical note IDs before the native
+job is built. Invalid phone selections become a new source-bound held review
+with the prior rejected artifact and reason; repair does not reset or discard
+the earlier score, timing or divisi corrections. The private preview adapter
+must explicitly set and match the pinned owner-private origin before use.

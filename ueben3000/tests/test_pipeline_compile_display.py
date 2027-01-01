@@ -84,4 +84,21 @@ class CompileDisplay(unittest.TestCase):
   self.assertEqual([(n['q_start'],n['q_duration']) for n in a2['notes']],[('0','4'),('4','2')])
   broken=copy.deepcopy(verified);broken['chunks'][0]['agreed']['bars'][0]['lanes'][-1]['events']=[{'p':['C4'],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]
   with self.assertRaisesRegex(ValueError,'overlapping source notes'):canonicalize(layout,broken,assign,{'A2':['A','Asub']})
+ def test_pronunciation_hold_includes_locked_inventory_and_repairs_bad_token(self):
+  p=self.p;j=self.job;claim=p.claim(stages=['compile']);can=prepare_canonical(p,claim)
+  inv=({'en/l','en/aa','l','aa'},{'en':1});dic={n:{'la':['en/l','en/aa']} for n in prep.MANIFEST['assignments'].values()}
+  def correction(row,item):
+   a=p.put_artifact(encoded(item));c=p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':row['id'],'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));p.resolve(row['id'],c);return a
+  with patch.object(prep,'inventory',return_value=inv),patch.object(prep,'dictionaries',return_value=dic):
+   do_compile(p,claim,self.f.root);row=p.pending_reviews()[0];evidence=json.loads(p.artifact(row['evidence_sha']).read_text())
+   inventory=next(json.loads(p.artifact(h).read_text()) for h in evidence['artifacts'] if json.loads(p.artifact(h).read_text()).get('format')=='ueben-locked-pronunciation-inventory-1')
+   self.assertTrue(all('en/aa' in v['tokens'] for v in inventory['models'].values()))
+   request={'format':'ueben-pronunciation-inventory-request-1','source_sha':self.f.sha,'canonical_sha':digest(can),'method':'request-locked-inventory'}
+   correction(row,request);do_compile(p,p.claim(stages=['compile']),self.f.root);row=p.pending_reviews()[0]
+   parsed=json.loads(p.artifact(can['parsed_sha']).read_text());data={'format':'ueben-reviewed-pronunciations-1','source_sha':self.f.sha,'canonical_sha':digest(can),'profile_sha':digest(native_profile()),'method':'independent-pronunciation-review','pronunciations':{n['id']:{'language':'en','confirmed':True,'phonemes':['en/l','en/aa'],'nucleus':1} for part in parsed['parts'] for n in part['notes']}}
+   key=next(iter(data['pronunciations']));data['pronunciations'][key]['phonemes']=['unavailable']
+   old=correction(row,data);do_compile(p,p.claim(stages=['compile']),self.f.root)
+   self.assertEqual(p.stage(j,'compile')['state'],'held');self.assertEqual(p.db.execute('SELECT artifact_sha FROM rejected_pronunciations').fetchone()[0],old)
+   row=p.pending_reviews()[0];data['pronunciations'][key]['phonemes']=['en/l','en/aa'];correction(row,data);do_compile(p,p.claim(stages=['compile']),self.f.root)
+   self.assertEqual(p.stage(j,'compile')['state'],'done')
 if __name__=='__main__':unittest.main()

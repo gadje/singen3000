@@ -29,4 +29,10 @@ class NoPaidTrial(unittest.TestCase):
   cfg={'dot_review_public_pem':'test-only'}
   with patch('novel_nopaid_probe.tick',side_effect=bad),self.assertRaisesRegex(ValueError,'Paid ledger or cap changed'):
    run_trial(self.root,self.p,None,cfg,b'test')
+ def test_enable_exact_private_preview_origin(self):
+  from stage_services import ORIGIN
+  cfg={'dot_review_public_pem':'test-only','origin':ORIGIN,'preview_write':'1'*64,'preview_read':'2'*64,'sites_dispatch':'3'*64}
+  with patch.dict('os.environ',{},clear=True),patch('stage_executor.sync_worker',return_value={'offered':0,'consumed':0}):
+   result=run_trial(self.root,self.p,None,cfg,b'test',enable_preview=True)
+  self.assertTrue(result['preview_enabled']);self.assertEqual(result['states']['verify'],'held');self.assertEqual(result['states']['publish'],'pending')
 if __name__=='__main__':unittest.main()

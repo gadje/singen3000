@@ -136,6 +136,42 @@ def _reviewed_pronunciations(p,claim,canonical,pron_sha):
             isinstance(d['pronunciations'],dict),'Pronunciation evidence does not bind canonical score and profile')
     return d['pronunciations'],pron_sha
 
+def locked_pronunciation_inventory(models,parsed,canonical,profile):
+    """Expose only the actual locked voice token names, not model files."""
+    names=sorted({prep.MANIFEST['assignments'][p['part']] for p in parsed['parts']})
+    inventories={}
+    for name in names:
+        phones,langs=prep.inventory(models,name)
+        inventories[name]={'tokens':sorted(phones),'languages':sorted(langs)}
+    return {'format':'ueben-locked-pronunciation-inventory-1','source_sha':canonical['source_sha'],'canonical_sha':digest(canonical),'profile_sha':digest(profile),'models':inventories}
+
+def pronunciation_issues(parsed,reviewed,inventory):
+    """Check exact note scope, model tokens and melisma continuity before native compile."""
+    ids={n['id'] for part in parsed['parts'] for n in part['notes']}
+    if set(reviewed)!=ids:return [{'note':'score','reason':'note-scope'}]
+    issues=[]
+    for part in parsed['parts']:
+        model=prep.MANIFEST['assignments'][part['part']];inv=inventory['models'][model]
+        available=set(inv['tokens']);langs=set(inv['languages'])
+        prior=None;end=None
+        for n in part['notes']:
+            v=reviewed[n['id']];q=Fraction(n['q_start']);dur=Fraction(n['q_duration']);reason=None
+            if not isinstance(v,dict) or v.get('confirmed') is not True:reason='unconfirmed'
+            elif v.get('continuation_of') is not None:
+                if prior is None or v['continuation_of']!=prior or q!=end or v.get('phonemes') or 'durations_frames' in v:reason='continuation'
+            else:
+                phones=v.get('phonemes');nucleus=v.get('nucleus')
+                if not isinstance(phones,list) or not phones or not all(isinstance(x,str) and x in available and x not in ('SP','AP','sp','ap') for x in phones):reason='locked-token'
+                elif v.get('language')!='en' or langs and 'en' not in langs or v.get('token_languages',['en']*len(phones))!=['en']*len(phones):reason='language'
+                elif 'durations_frames' in v:reason='fixed-duration'
+                else:
+                    bare=[x.removeprefix('en/') for x in phones];vowels=[i for i,x in enumerate(bare) if x in prep.VOWELS]
+                    if type(nucleus) is not int or not (vowels and nucleus==vowels[0] or bare==['m'] and nucleus==0):reason='vowel-nucleus'
+                prior=n['id'] if reason is None else None
+            if reason:issues.append({'note':n['id'],'reason':reason})
+            end=q+dur
+    return issues
+
 def _compile_inputs(p,claim,split_sha,pron_sha,timing_sha):
     """Retain separately reviewed split and phoneme inputs across review wakes."""
     j=claim['job']; p.db.execute('CREATE TABLE IF NOT EXISTS acquired_compile_inputs(job TEXT NOT NULL,kind TEXT NOT NULL,artifact_sha TEXT NOT NULL,correction_sha TEXT NOT NULL,PRIMARY KEY(job,kind))')
@@ -148,6 +184,11 @@ def _compile_inputs(p,claim,split_sha,pron_sha,timing_sha):
         c=json.loads(p.artifact(h).read_text());issue=p.db.execute('SELECT * FROM review_outbox WHERE id=?',(c['issue_id'],)).fetchone()
         require(issue is not None and issue['job']==j and issue['stage']=='compile' and issue['status']=='resolved' and issue['correction_sha']==h,'Invalid exact compile correction')
         a=c['artifact_sha'];v=json.loads(p.artifact(a).read_text())
+        if v.get('format')=='ueben-pronunciation-inventory-request-1':
+            evidence=json.loads(p.artifact(issue['evidence_sha']).read_text())
+            require(evidence['reason']=='Source-bound pronunciation review needed; dictionary suggestions are not approval' and set(v)=={'format','source_sha','canonical_sha','method'} and v['method']=='request-locked-inventory' and v['canonical_sha'] in evidence['artifacts'] and inputs['pronunciation'] is None,'Invalid exact inventory request')
+            canonical=json.loads(p.artifact(v['canonical_sha']).read_text());require(canonical['source_sha']==v['source_sha'],'Inventory request source differs')
+            return inputs['split'],None,inputs['timing']
         kind={'ueben-verified-divisi-assignments-1':'split','ueben-verified-divisi-assignments-2':'split','ueben-reviewed-pronunciations-1':'pronunciation','ueben-reviewed-performance-timing-1':'timing','ueben-fixed-performance-timing-1':'timing'}.get(v.get('format'))
         require(kind is not None and inputs[kind] in (None,a),'Conflicting compile correction kind')
         evidence=json.loads(p.artifact(issue['evidence_sha']).read_text())
@@ -162,7 +203,7 @@ def _compile_inputs(p,claim,split_sha,pron_sha,timing_sha):
 
 def do_compile(p,claim,models,*,split_sha=None,pron_sha=None,timing_sha=None,require_timing_review=False):
     require(claim['stage']=='compile','Wrong compile claim');p.owned(claim['job'],'compile',claim['token'])
-    profile=require_profile(p,claim['job']);split_sha,pron_sha,timing_sha=_compile_inputs(p,claim,split_sha,pron_sha,timing_sha)
+    profile=require_profile(p,claim['job']);direct_pron_sha=pron_sha;split_sha,pron_sha,timing_sha=_compile_inputs(p,claim,split_sha,pron_sha,timing_sha)
     layout=polyphony_layout(p,claim['job']);verified=dependency(p,claim['job'],'verify')
     # Never attempt a pitch-order guess or mark an expected musical review as
     # an infrastructure failure. Preserve exact source/verified chord heads.
@@ -202,9 +243,23 @@ def do_compile(p,claim,models,*,split_sha=None,pron_sha=None,timing_sha=None,req
         require(draft['score']==parsed,'Canonical performance changed')
         draft_sha=p.put_artifact(encoded(draft));canonical_sha=p.put_artifact(encoded(canonical))
         reviewed,pron_sha=_reviewed_pronunciations(p,claim,canonical,pron_sha)
+        inventory=locked_pronunciation_inventory(models,parsed,canonical,profile)
+        inventory_sha=p.put_artifact(encoded(inventory))
         if reviewed is None:
-            return hold(p,claim,'Source-bound pronunciation review needed; dictionary suggestions are not approval',[canonical_sha,draft_sha])
-        require(set(reviewed)==set(draft['pronunciations']),'Pronunciation review lacks exact note ids')
+            return hold(p,claim,'Source-bound pronunciation review needed; dictionary suggestions are not approval',[canonical_sha,draft_sha,inventory_sha])
+        issues=pronunciation_issues(parsed,reviewed,inventory)
+        if issues:
+            require(direct_pron_sha is None,'Explicit adapter pronunciation input failed locked inventory review')
+            # Keep immutable original review in the outbox but release only
+            # this rejected acquired pointer so a new reviewed correction
+            # can repair it. No render or API work has started.
+            p.db.execute('CREATE TABLE IF NOT EXISTS rejected_pronunciations(job TEXT NOT NULL,artifact_sha TEXT NOT NULL,issues_sha TEXT NOT NULL,PRIMARY KEY(job,artifact_sha))')
+            issue_sha=p.put_artifact(encoded({'format':'ueben-pronunciation-rejection-1','canonical_sha':canonical_sha,'pronunciation_sha':pron_sha,'issues':issues}))
+            with tx(p.db):
+                p.owned(claim['job'],'compile',claim['token'])
+                require(p.db.execute("DELETE FROM acquired_compile_inputs WHERE job=? AND kind='pronunciation' AND artifact_sha=?",(claim['job'],pron_sha)).rowcount==1,'Pronunciation review pointer changed')
+                p.db.execute('INSERT OR IGNORE INTO rejected_pronunciations VALUES(?,?,?)',(claim['job'],pron_sha,issue_sha))
+            return hold(p,claim,'Source-bound pronunciation review needed; dictionary suggestions are not approval',[canonical_sha,draft_sha,inventory_sha,pron_sha,issue_sha])
         draft.update(score_verified=True,render_permission_confirmed=True,reviewed_by='Source-bound independent verification',pronunciations=reviewed)
         job,meta=prep.compile_review(source,path,draft,models)
     if timing is not None:

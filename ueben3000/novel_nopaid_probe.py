@@ -16,7 +16,7 @@ from preview_client import PreviewClient
 from preview_browser import probe
 from review_client import Relay
 from stage_executor import tick
-from stage_services import parse
+from stage_services import parse,ORIGIN
 from worker import exclusive
 from paid_trial_probe import CAP, summarize
 
@@ -50,6 +50,9 @@ def run_trial(root,p,relay,cfg,key,*,enable_preview=False):
         c,job=compiled(p,j);require(set(trial)<={c['native_job_id']},'Different active native job for novel source')
     else:
         require(not trial,'Unexpected native job before exact compilation')
+    if enable_preview:
+        require(cfg['origin']==ORIGIN and os.environ.get('UEBEN_PREVIEW_ORIGIN',ORIGIN)==ORIGIN,'Unexpected private preview origin')
+        os.environ['UEBEN_PREVIEW_ORIGIN']=ORIGIN
     preview=PreviewClient(cfg['origin'],cfg['preview_write'],cfg['preview_read'],platform_token=cfg['sites_dispatch']) if enable_preview else None
     runner=Runner(p,root,preview_client=preview,playback_probe=probe if enable_preview else None)
     # No provider factory installed; exact original paid passes read locally.
