@@ -284,3 +284,31 @@ staging/player/live publication adapters are intentionally not enabled by this
 runner yet. The actual prior repaired Fly candidate gets an independent
 read-only PCM quality check, with no rendering or deployment; results will
 determine whether thresholds need validation or a localized quality review.
+
+### Private preview and publication integration
+
+The transport-only private staging Site supports a separate immutable
+`private-preview/<source>/<package>` namespace. The preview write role cannot
+read candidates; short-lived HMAC read tickets bind the exact source and
+package and cannot be used on another package or on the member library.
+Preview finalization checks actual manifest and every stem hash, never
+changes a published player pointer, and exact retries reuse existing bytes.
+The generic preview requests verified audio only after an authorized ticket,
+decodes and validates the exact package, and exercises shared-clock play/pause,
+seek, loops, tempo, per-voice mixer, metronome and locking. It is an acceptance
+interface, not a replacement for the existing member rehearsal UI.
+
+`preview_client.stage_player` completes only after actual authenticated
+readback, role isolation and an independent executed browser control test.
+`pipeline_publish.Publisher` requires an explicitly enabled destination
+separate from the private preview origin, source-bound distribution
+permission, an exact previously verified package, and a durable publication
+intent. First publication retains the existing source registration and split
+protocol; refresh uses the existing atomic revision compare-and-swap.
+`live_verify` independently reads the actual member player, rejects
+unauthenticated access, and compares all metadata and decoded MP3 bytes. Lost
+receipts reconcile the same intent and immutable candidate; no automatic
+rollback based on a network failure. The runner enables these adapters only
+when explicitly configured. The real member-facing cutover still requires
+actual protected player and authorized Drive/Fly acceptance. No protected
+music or operational secrets are included in Git.

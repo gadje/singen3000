@@ -1,6 +1,6 @@
 // No data embedded. Generic private staging player with exact candidate ticket.
 const $=id=>document.getElementById(id);
-let context,manifest,buffers=[],levels=[],sources=[],gains=[],position=0,wall=0,playing=false,rate=1,loop=null,raf=0,clickNodes=[];
+let context,manifest,buffers=[],levels=[],sources=[],gains=[],position=0,wall=0,playing=false,rate=1,loop=null,raf=0,clickNodes=[],nextClick=0;
 const status=s=>{$('status').textContent=s;};
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
 const end=()=>manifest.metadata.starts.at(-1);
@@ -20,15 +20,18 @@ function tick(){
  if(!playing)return;const t=current();
  if(loop&&t>=loop[1]){stop();position=loop[0];start();return;}
  if(t>=end()){stop();position=0;update();return;}
- update();raf=requestAnimationFrame(tick);
+ if($('click').checked)metronome();update();raf=requestAnimationFrame(tick);
 }
 function metronome(){
- const beat=60/manifest.metadata.bpm;let first=Math.ceil(position/beat)*beat;
- const until=loop?loop[1]:end();
- // Bound scheduling; a new frame/seek restarts the schedule when needed.
- for(let t=first;t<until&&t<position+120;t+=beat){
-  const n=context.createOscillator(),g=context.createGain(),at=wall+(t-position)/rate;
+ const beat=60/manifest.metadata.bpm,until=loop?loop[1]:end(),now=context.currentTime;
+ // Short lookahead keeps long scores ticking without scheduling hundreds
+ // of nodes at once. If a hidden tab lost time, skip past clicks.
+ while(wall+(nextClick-position)/rate<now)nextClick+=beat;
+ while(nextClick<until&&wall+(nextClick-position)/rate<now+.22){
+  const n=context.createOscillator(),g=context.createGain(),at=wall+(nextClick-position)/rate;
   n.type='sine';n.frequency.value=880;g.gain.setValueAtTime(.035,at);g.gain.exponentialRampToValueAtTime(.001,at+.035);n.connect(g).connect(context.destination);n.start(at);n.stop(at+.04);clickNodes.push(n);
+  n.onended=()=>{const i=clickNodes.indexOf(n);if(i>=0)clickNodes.splice(i,1);n.disconnect();g.disconnect();};
+  nextClick+=beat;
  }
 }
 async function start(){
@@ -39,7 +42,7 @@ async function start(){
  for(let i=0;i<buffers.length;i++){
   const n=context.createBufferSource(),g=context.createGain();n.buffer=buffers[i];n.playbackRate.value=rate;g.gain.value=levels[i];n.connect(g).connect(context.destination);n.start(wall,Math.min(position,buffers[i].duration-.001));sources.push(n);gains.push(g);
  }
- if($('click').checked)metronome();
+ nextClick=Math.ceil(position/(60/manifest.metadata.bpm))*(60/manifest.metadata.bpm);if($('click').checked)metronome();
  $('play').textContent='Pause';update();raf=requestAnimationFrame(tick);
 }
 function change(fn){const was=playing;stop();fn();update();if(was)start();}
