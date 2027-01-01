@@ -96,6 +96,15 @@ def obtain_bands(reader,spec,raw,index):
     try:return reviewed_bands(spec,passes[0]['normalized'],passes[1]['normalized']),hashes
     except (InvalidDraft,ValueError,TypeError,KeyError):return None,hashes
 
+def lyric_typography(events):
+    # Straight/right-curly apostrophes represent the same printed syllable.
+    # Retain exact original raw readings; never ignore letters, syllable
+    # boundaries, rests, timing, pitch or tie values.
+    return [{**e,'l':e['l'].replace('’',"'") if isinstance(e['l'],str) else e['l']} for e in events]
+
+def equivalent_notation(value):
+    return {'bars':[{'bar':b['bar'],'lanes':[{'lane':l['lane'],'events':lyric_typography(l['events'])} for l in b['lanes']]} for b in value['bars']],'issues':value['issues']}
+
 def parent_cells(spec,reading):
     """Retain independently normalizable cells; never ignore an issue.
 
@@ -128,7 +137,7 @@ def parent_cells(spec,reading):
             local_spec={**spec,'bars':[target],'lanes':[l]}
             try:valid=norm(local_spec,{'bars':[{'bar':bar['bar'],'lanes':[cell]}],'issues':[]})
             except (InvalidDraft,ValueError,TypeError,KeyError):continue
-            result[key]=valid['bars'][0]['lanes'][0]['events']
+            result[key]=lyric_typography(valid['bars'][0]['lanes'][0]['events'])
     return result
 
 def parent_grid(spec,passes):
@@ -163,6 +172,11 @@ def localized_chunk(reader,chunk,index):
                 pass_id=f'system:{index}:lane:{lane}:{run[0]}-{run[-1]}:astra:{k}'
                 r,h=reader.read(local['spec'],local['image'],ASTRA,pass_id,local['prompt'],SCHEMA);localpasses.append(r);hashes.append(h)
             agreed=consensus(local['spec'],localpasses)
+            if agreed is None and all(x['valid'] for x in localpasses):
+                # Consensus independently revalidates the stored raw passes;
+                # compare typography only if it found a genuine raw mismatch.
+                left,right=(equivalent_notation(x['normalized']) for x in localpasses)
+                if left==right:agreed=left
             if agreed is None:return None,hashes
             for b in agreed['bars']:grid[(b['bar'],lane)]=b['lanes'][0]['events']
     require(len(grid)==len(numbers)*len(spec['lanes']),'Missing normalized lane/bar cells')
@@ -328,7 +342,7 @@ def do_verify(p,claim,reference_sha):
         candidate=c['agreed'];correction=p.db.execute('SELECT correction_sha FROM verification_corrections WHERE job=? AND crop_sha=?',(claim['job'],l['crop_sha'])).fetchone()
         if correction:
             outer=json.loads(p.artifact(correction['correction_sha']).read_text());item=json.loads(p.artifact(outer['artifact_sha']).read_text());require(item['reference_sha']==reference_sha,'Retained correction used different reference');candidate=norm(l['spec'],item['draft'])
-        if normalized!=candidate:return hold(p,claim,'Independent visual reference differs from candidate system',[l['crop_sha'],slice_sha,*c['pass_hashes']])
+        if equivalent_notation(normalized)!=equivalent_notation(candidate):return hold(p,claim,'Independent visual reference differs from candidate system',[l['crop_sha'],slice_sha,*c['pass_hashes']])
         merged.append({'spec':l['spec'],'agreed':normalized})
     require(full_tie_consensus(merged),'Reference has unresolved cross-system ties')
     artifact=p.put_artifact(encoded({'format':'ueben-pipeline-verified-notation-1','source_sha':layout['source_sha'],'layout_sha':digest(layout),'reference_sha':reference_sha,'chunks':merged,'score_verified':True}));receipt(p,claim,artifact);return None
