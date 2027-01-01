@@ -161,4 +161,29 @@ class NotationPipeline(unittest.TestCase):
   claim=p.claim(stages=['transcribe'])
   with patch('pipeline_notation.localized_chunk',side_effect=AssertionError('No new read needed')):self.assertIsNone(do_transcribe(p,claim,None))
   self.assertEqual(p.db.execute('SELECT old_sha FROM notation_correction_history').fetchone()[0],prior)
+ def test_monotonic_scope_extension_retains_earlier_expanded_correction(self):
+  from pipeline_notation import hold,polyphony_layout,reviewed_rest
+  p=self.p;j=self.job;layout=dependency(p,j,'layout')
+  first,second=layout['chunks']
+  prior={'format':'ueben-polyphony-scope-1','source_sha':self.sha,'crop_sha':first['crop_sha'],'method':'independent-visual-source-review','lanes':[{'parent':'B','lane':'Bsolo','part':'B1','label':'Bass solo','role':'upper-solo-lower-chorus','bars':[1]}]}
+  prior_sha=p.put_artifact(encoded(prior))
+  polyphony_layout(p,j);p.db.execute("INSERT INTO notation_polyphony VALUES(?,?,?)",(j,prior_sha,'e'*64))
+  expanded=polyphony_layout(p,j);spec=expanded['chunks'][0]['spec']
+  def draft(spec):
+   return norm(spec,{'bars':[{'bar':b['bar'],'lanes':[{'lane':l,'events':[{'p':[{'S':'C5','A':'E4','T':'G4','B':'C3','Bsolo':'G3','Asub':'C4'}[l]],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]} for l in spec['lanes']]} for b in spec['bars']],'issues':[]})
+  issue=hold(p,self.claim,'Unresolved localized notation; inspect exact source crop and independent readings',[first['crop_sha']]);row=p.pending_reviews()[0]
+  item={'format':'ueben-notation-correction-1','source_sha':self.sha,'crop_sha':first['crop_sha'],'draft':draft(spec),'method':'independent-visual-source-review'}
+  a=p.put_artifact(encoded(item));c=p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));p.resolve(issue,c)
+  claim=p.claim(stages=['transcribe'])
+  from unittest.mock import patch
+  with patch('pipeline_notation.localized_chunk',return_value=(None,[])):issue=do_transcribe(p,claim,None)
+  row=p.pending_reviews()[0];spec2={**expanded['chunks'][1]['spec'],'lanes':[*expanded['chunks'][1]['spec']['lanes'],'Asub']}
+  d=draft(spec2);d['bars'][0]['lanes'][-2]['events']=reviewed_rest(spec2['bars'][0])
+  plan={**prior,'format':'ueben-polyphony-scope-2','crop_sha':second['crop_sha'],'previous_scope_sha':prior_sha,'lanes':[*prior['lanes'],{'parent':'A','lane':'Asub','part':'A2','label':'Alto lower','role':'lower-divisi-upper-main','bars':[2]}],'draft':norm(spec2,d)}
+  a=p.put_artifact(encoded(plan));c2=p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));p.resolve(issue,c2)
+  claim=p.claim(stages=['transcribe'])
+  with patch('pipeline_notation.localized_chunk',side_effect=AssertionError('No new read needed')):self.assertIsNone(do_transcribe(p,claim,None))
+  d=dependency(p,j,'transcribe');self.assertEqual(d['chunks'][0]['agreed']['bars'][0]['lanes'][-1]['events'][0]['p'],[])
+  self.assertEqual(d['chunks'][0]['correction_sha'],c)
+  self.assertEqual(d['chunks'][1]['agreed']['bars'][0]['lanes'][-1]['events'][0]['p'],['C4'])
 if __name__=='__main__':unittest.main()

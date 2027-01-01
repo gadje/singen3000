@@ -155,13 +155,15 @@ def contiguous(numbers,required):
         out[-1].append(n)
     return out
 
-def polyphony_layout(p,job,base=None):
+def polyphony_layout(p,job,base=None,scope_sha=None):
     """Derive expanded lanes from an authenticated source review, never change the layout receipt."""
     base=base or dependency(p,job,'layout')
     p.db.execute("CREATE TABLE IF NOT EXISTS notation_polyphony(job TEXT PRIMARY KEY,scope_sha TEXT NOT NULL,correction_sha TEXT NOT NULL)")
-    row=p.db.execute('SELECT scope_sha FROM notation_polyphony WHERE job=?',(job,)).fetchone()
-    if row is None:return base
-    plan=json.loads(p.artifact(row['scope_sha']).read_text())
+    if scope_sha is None:
+        row=p.db.execute('SELECT scope_sha FROM notation_polyphony WHERE job=?',(job,)).fetchone()
+        if row is None:return base
+        scope_sha=row['scope_sha']
+    plan=json.loads(p.artifact(scope_sha).read_text())
     require(plan['source_sha']==base['source_sha'],'Polyphony source differs')
     layout=json.loads(json.dumps(base))
     by={x['lane']:x for x in layout['manifest']['lanes']}
@@ -173,18 +175,18 @@ def polyphony_layout(p,job,base=None):
         c['spec']['lanes']=[x['lane'] for x in layout['manifest']['lanes']]
         # geometry belongs to the original printed staves, not expanded voices
         c['bands']=None
-    layout['polyphony_scope_sha']=row['scope_sha']
+    layout['polyphony_scope_sha']=scope_sha
     return layout
 
 def validate_polyphony_plan(base,plan):
-    require(set(plan)=={'format','source_sha','crop_sha','method','lanes'} and plan['format']=='ueben-polyphony-scope-1' and plan['source_sha']==base['source_sha'] and plan['method']=='independent-visual-source-review','Unverified independent voice scope')
+    require((set(plan)=={'format','source_sha','crop_sha','method','lanes'} and plan['format']=='ueben-polyphony-scope-1' or set(plan)=={'format','source_sha','crop_sha','method','lanes','previous_scope_sha','draft'} and plan['format']=='ueben-polyphony-scope-2') and plan['source_sha']==base['source_sha'] and plan['method']=='independent-visual-source-review','Unverified independent voice scope')
     require(plan['crop_sha'] in {c['crop_sha'] for c in base['chunks']},'Unknown source crop')
     parents={x['lane']:x for x in base['manifest']['lanes']};bars={x['bar'] for x in base['manifest']['bars']}
     added=[];used=set(parents);parts={x['part'] for x in parents.values()}
     require(isinstance(plan['lanes'],list) and 1<=len(plan['lanes'])<=12-len(parents),'Invalid independent voice count')
     for lane in plan['lanes']:
         require(isinstance(lane,dict) and set(lane)=={'parent','lane','part','label','role','bars'} and lane['parent'] in parents and lane['lane'] not in used and lane['part'] not in parts,'Conflicting independent voice identity')
-        require(lane['role'] in ('upper-solo-lower-chorus','lower-solo-upper-chorus'),'Explicit printed voice role required')
+        require(lane['role'] in ('upper-solo-lower-chorus','lower-solo-upper-chorus','lower-divisi-upper-main','upper-divisi-lower-main'),'Explicit printed voice role required')
         require(isinstance(lane['bars'],list) and lane['bars'] and all(type(b) is int and b in bars for b in lane['bars']) and lane['bars']==sorted(set(lane['bars'])),'Independent voice bars must be exact source scope')
         require(not any(x['parent']==lane['parent'] for x in added),'Only one supplemental line per printed staff currently supported')
         used.add(lane['lane']);parts.add(lane['part']);added.append(lane)
@@ -195,6 +197,40 @@ def validate_polyphony_plan(base,plan):
     anchor=next(c for c in base['chunks'] if c['crop_sha']==plan['crop_sha'])
     require(any(set(l['bars'])&{b['bar'] for b in anchor['spec']['bars']} for l in added),'No independent voice in reviewed hold crop')
     return plan
+
+def historical_scope(p,job,base,layout,index):
+    """Reuse the exact plan active when a system was first processed."""
+    current=layout
+    while current.get('polyphony_scope_sha'):
+        plan=json.loads(p.artifact(current['polyphony_scope_sha']).read_text())
+        previous=plan.get('previous_scope_sha')
+        if not previous:return current,plan
+        anchor=next(i for i,c in enumerate(base['chunks']) if c['crop_sha']==plan['crop_sha'])
+        if index>=anchor:return current,plan
+        current=polyphony_layout(p,job,base,previous)
+    return current,None
+
+def append_reviewed_silence(p,result,chunk,base,plan):
+    """Extend a prior exact draft only with explicitly reviewed silent lanes."""
+    existing=[l['lane'] for l in result['bars'][0]['lanes']]
+    wanted=chunk['spec']['lanes']
+    if existing==wanted:return norm(chunk['spec'],result)
+    allowed=[base['spec']['lanes']]
+    if plan:
+        q=plan
+        while q:
+            allowed.append([*base['spec']['lanes'],*[l['lane'] for l in q['lanes']]])
+            q=json.loads(p.artifact(q['previous_scope_sha']).read_text()) if q.get('previous_scope_sha') else None
+    require(existing in allowed and all(l in wanted for l in existing),'Historical correction has unknown lane scope')
+    old_spec={**chunk['spec'],'lanes':existing}
+    require(norm(old_spec,result)==result,'Historical normalized draft differs')
+    targets={b['bar']:b for b in chunk['spec']['bars']}
+    missing=[l for l in (plan or {}).get('lanes',[]) if l['lane'] not in existing]
+    require({l['lane'] for l in missing}==set(wanted)-set(existing) and not any(set(l['bars'])&set(targets) for l in missing),'Cannot extend with silence during active independent voice')
+    result=json.loads(json.dumps(result))
+    for bar in result['bars']:
+        for lane in missing:bar['lanes'].append({'lane':lane['lane'],'events':reviewed_rest(targets[bar['bar']])})
+    return norm(chunk['spec'],result)
 
 def reported_polyphony(reading):
     # This is ONLY a conservative early hold, never an acceptance or scope
@@ -230,8 +266,12 @@ def localized_chunk(reader,chunk,index,*,expanded=None,plan=None):
     if expanded_pass:
         prompt+="\nReviewed source has separate independent voices on a single printed stave. Respect these exact bar assignments; earlier/later unison chorus belongs only to the base lane, solo is silent. Preserve a clear outgoing or incoming tie on the source-system boundary. The adjacent system is checked separately, so a clear printed tie does not require an issue merely because its other endpoint lies outside this crop. Flag only genuinely ambiguous arc markings. Each chord pitch list contains DISTINCT pitches: a shared unison notehead with two stems contributes one pitch, not duplicate text entries. The later explicit divided-voice assignment preserves unison membership and ties. If heads have different duration or independent lyrics, do not collapse them."
         for l in active.values():
-            upper=l['role']=='upper-solo-lower-chorus'
-            prompt+=f" Staff {l['parent']}: {'upper' if upper else 'lower'} solo {l['lane']} in bars {sorted(set(l['bars'])&set(numbers))}; {'lower' if upper else 'upper'} chorus {l['parent']}. Every lane must fill the bar exactly with its own notes or rests. Never merge rhythms."
+            if 'solo' in l['role']:
+                upper=l['role']=='upper-solo-lower-chorus'
+                prompt+=f" Staff {l['parent']}: {'upper' if upper else 'lower'} solo {l['lane']} in bars {sorted(set(l['bars'])&set(numbers))}; {'lower' if upper else 'upper'} chorus {l['parent']}. Every lane must fill the bar exactly with its own notes or rests. Never merge rhythms."
+            else:
+                upper=l['role'].startswith('upper')
+                prompt+=f" Staff {l['parent']}: {'upper' if upper else 'lower'} supplemental divisi {l['lane']} in bars {sorted(set(l['bars'])&set(numbers))}; {'lower' if upper else 'upper'} main voice {l['parent']}. Read independent timings and each printed head, with explicit silent rests in the supplemental lane outside its reviewed active passages. Never duplicate a shared unison or merge overlapping rhythms."
     for k in (1,2):
         r,h=reader.read(read_spec,raw,SOL,f'system:{index}:expanded-sol:{k}' if expanded_pass else f'system:{index}:sol:{k}',prompt);passes.append(r);hashes.append(h)
     grid=parent_grid(read_spec,passes)
@@ -257,8 +297,12 @@ def localized_chunk(reader,chunk,index,*,expanded=None,plan=None):
         for run in contiguous(numbers,{n for n in split_bars if (n,lane) not in grid or (n,split['lane']) not in grid}):
             local=make_local(spec,raw,bands,lane,run)
             local['spec']={**local['spec'],'lanes':[lane,split['lane']]}
-            upper=split['role']=='upper-solo-lower-chorus'
-            local['prompt']+=f"\nThe exact reviewed source scope has two independently timed lines on this ONE printed staff. Read the {'lower' if upper else 'upper'} chorus as {lane}, and the {'upper' if upper else 'lower'} solo as {split['lane']}. Each has its own complete bar-duration sequence, separate lyrics, ties and rests. Include rests for any silence before entry or after joining tutti in the solo line. Assign the unison chorus to {lane}; never duplicate or flatten overlapping rhythms. Preserve any ambiguous chord-head division as an issue."
+            if 'solo' in split['role']:
+                upper=split['role']=='upper-solo-lower-chorus'
+                local['prompt']+=f"\nThe exact reviewed source scope has two independently timed lines on this ONE printed staff. Read the {'lower' if upper else 'upper'} chorus as {lane}, and the {'upper' if upper else 'lower'} solo as {split['lane']}. Each has its own complete bar-duration sequence, separate lyrics, ties and rests. Include rests for any silence before entry or after joining tutti in the solo line. Assign the unison chorus to {lane}; never duplicate or flatten overlapping rhythms. Preserve any ambiguous chord-head division as an issue."
+            else:
+                upper=split['role'].startswith('upper')
+                local['prompt']+=f"\nRead the independently timed {'upper' if upper else 'lower'} divisi as {split['lane']} and the {'lower' if upper else 'upper'} main voice as {lane}. Each fills its own exact bar duration. Keep the source's note lengths, shared unison membership and voice transfers; use explicit rests where independently reviewed voice is silent. Do not invent a tie to shorten or split the written note."
             p.put_artifact(local['image']);agreed=None
             for model in (SOL,ASTRA):
                 localpasses=[]
@@ -300,6 +344,26 @@ def receive_notation_correction(p,claim,layout):
     outer=json.loads(p.artifact(h).read_text());issue=p.db.execute('SELECT * FROM review_outbox WHERE id=?',(outer['issue_id'],)).fetchone()
     require(issue is not None and issue['job']==claim['job'] and issue['stage']=='transcribe' and issue['status']=='resolved' and issue['correction_sha']==h,'Correction not an exact resolved review')
     item=json.loads(p.artifact(outer['artifact_sha']).read_text())
+    if item.get('format')=='ueben-polyphony-scope-2':
+        evidence=json.loads(p.artifact(issue['evidence_sha']).read_text())
+        require(item['crop_sha'] in evidence['artifacts'],'Extended independent scope not tied to hold')
+        validate_polyphony_plan(layout,item)
+        old=p.db.execute('SELECT scope_sha FROM notation_polyphony WHERE job=?',(claim['job'],)).fetchone()
+        require(old is not None and old['scope_sha'] in (item['previous_scope_sha'],outer['artifact_sha']),'Scope extension does not bind exact previous scope')
+        previous=json.loads(p.artifact(item['previous_scope_sha']).read_text())
+        count=len(previous['lanes']);require(item['lanes'][:count]==previous['lanes'] and len(item['lanes'])>count,'Scope extension changes prior source assignments')
+        anchor=next(c for c in layout['chunks'] if c['crop_sha']==item['crop_sha'])
+        first=anchor['spec']['bars'][0]['bar']
+        require(all(min(l['bars'])>=first for l in item['lanes'][count:]),'Scope extension affects previously paid systems')
+        new=polyphony_layout(p,claim['job'],layout,outer['artifact_sha'])
+        target=next(c for c in new['chunks'] if c['crop_sha']==item['crop_sha'])
+        require(norm(target['spec'],item['draft'])==item['draft'],'Extended crop correction differs')
+        with tx(p.db):
+            p.db.execute('UPDATE notation_polyphony SET scope_sha=?,correction_sha=? WHERE job=?',(outer['artifact_sha'],h,claim['job']))
+            prior=p.db.execute('SELECT correction_sha FROM notation_corrections WHERE job=? AND crop_sha=?',(claim['job'],item['crop_sha'])).fetchone()
+            require(prior is None or prior['correction_sha']==h,'Conflicting correction requires reconciliation')
+            p.db.execute('INSERT OR IGNORE INTO notation_corrections VALUES(?,?,?)',(claim['job'],item['crop_sha'],h))
+        return
     if item.get('format')=='ueben-polyphony-scope-1':
         evidence=json.loads(p.artifact(issue['evidence_sha']).read_text())
         require(item['crop_sha'] in evidence['artifacts'],'Independent voice scope not tied to hold')
@@ -372,16 +436,8 @@ def retained_correction(p,claim,chunk,*,base=None,plan=None):
     if item.get('format') in ('ueben-notation-corrections-1','ueben-notation-boundary-corrections-1'):
         result=next(x['draft'] for x in item['readings'] if x['crop_sha']==chunk['crop_sha'])
     else:result=item['draft']
-    try: require(norm(chunk['spec'],result)==result,'Retained correction differs')
-    except (InvalidDraft,ValueError,TypeError,KeyError):
-        require(base is not None and plan is not None,'Retained correction differs')
-        require(norm(base['spec'],result)==result,'Original retained correction differs')
-        targets={b['bar']:b for b in chunk['spec']['bars']}
-        require(not any(set(l['bars'])&set(targets) for l in plan['lanes']),'Original correction cannot represent expanded active voices')
-        result=json.loads(json.dumps(result))
-        for bar in result['bars']:
-            for lane in plan['lanes']:bar['lanes'].append({'lane':lane['lane'],'events':reviewed_rest(targets[bar['bar']])})
-        result=norm(chunk['spec'],result)
+    if base is not None:result=append_reviewed_silence(p,result,chunk,base,plan)
+    else:require(norm(chunk['spec'],result)==result,'Retained correction differs')
     return result,row['correction_sha']
 
 def boundary_conflicts(records):
@@ -408,7 +464,10 @@ def do_transcribe(p,claim,provider):
     for i,(original,chunk) in enumerate(zip(base['chunks'],layout['chunks']),1):
         corrected,review_sha=retained_correction(p,claim,chunk,base=original,plan=plan)
         try:
-            if corrected is None:result,h=localized_chunk(reader,original,i,expanded=chunk,plan=plan)
+            if corrected is None:
+                historic,historic_plan=historical_scope(p,claim['job'],base,layout,i-1)
+                result,h=localized_chunk(reader,original,i,expanded=historic['chunks'][i-1],plan=historic_plan)
+                if result is not None:result=append_reviewed_silence(p,result,chunk,original,plan)
             else:result,h=corrected,[review_sha]
         except ProviderBudgetStop:
             # Generation never submitted for this pass. Prior exact responses

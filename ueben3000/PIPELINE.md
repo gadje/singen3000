@@ -385,3 +385,10 @@ Owner-private preview remains explicitly disabled until its hosted interface
 is verified. The orchestrator restores the exact original stopped image and
 configuration and checks stable secret metadata unchanged. The example
 workflow stays inactive until an actual trial is restored and ready.
+
+Later discovery of a genuinely independent voice can monotonically extend an
+existing reviewed polyphony plan. Earlier assignments and paid pass scopes
+remain unchanged, and the added lane must be silent before the new reviewed
+anchor. The exact current source crop is independently corrected in the new
+expanded scope; previous corrected drafts are extended only by source-reviewed
+silence. Both original and extended scope identities remain content-addressed.

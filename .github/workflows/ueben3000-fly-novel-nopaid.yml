@@ -1,0 +1,52 @@
+# INACTIVE: activate only after the actual paid trial stopped/restored and
+# exact private correction is ready. No new paid API or publication.
+name: Üben3000 private no-paid continuation
+on:
+  push:
+    branches: [ueben3000-renderer-migration]
+    paths: ['.github/workflows/ueben3000-fly-novel-nopaid.yml']
+permissions: {}
+concurrency:
+  group: ueben3000-fly-provision
+  cancel-in-progress: false
+jobs:
+  continuation:
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
+        with: {version: '0.5.42'}
+      - name: Authenticate private Fly registry
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl auth docker
+      - name: Build exact code-only no-paid continuation overlay
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          ctx="$(mktemp -d)"
+          trap 'rm -rf "$ctx"' EXIT
+          python3 ueben3000/stage_context.py "$ctx"
+          echo 'ENTRYPOINT ["/opt/venv/bin/python","/app/novel_nopaid_probe.py"]' >> "$ctx/Dockerfile"
+          image="registry.fly.io/ueben3000-renderer:novel-nopaid-${GITHUB_SHA}"
+          docker build --tag "$image" "$ctx"
+          docker push "$image"
+          digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
+          [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}$ ]]
+          echo "ref=$digest" >> "$GITHUB_OUTPUT"
+      - name: Resume verified source privately without model API credentials
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          STAGING_IMAGE: ${{ steps.image.outputs.ref }}
+          UEBEN_TRIAL_ENABLE_PREVIEW: '0'
+        working-directory: ueben3000
+        run: python3 fly_novel_nopaid_orchestrate.py
+      - name: Remove registry credentials
+        if: always()
+        run: docker logout registry.fly.io
