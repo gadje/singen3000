@@ -55,7 +55,7 @@ function bind(){
  for(const id of ['from','to']){$(id).max=String(d.starts.length-1);$(id).value=id==='from'?'1':String(d.starts.length-1);}
  $('loop').textContent='Loop off';$('click').checked=false;$('tempo').value=String(d.bpm);$('tempo').min=String(Math.max(15,Math.round(d.bpm*.5)));$('tempo').max=String(Math.round(d.bpm*1.5));
  $('play').onclick=()=>playing?stop():start();
- $('seek').oninput=()=>change(()=>position=Number($('seek').value));
+ $('seek').oninput=()=>{const target=Number($('seek').value);change(()=>position=target);};
  $('tempo').onchange=()=>change(()=>rate=Number($('tempo').value)/d.bpm);
  $('loop').onclick=()=>change(()=>{const a=Number($('from').value),b=Number($('to').value);if(loop){loop=null;$('loop').textContent='Loop off';return;}if(!Number.isInteger(a)||!Number.isInteger(b)||a<1||b<a||b>=d.starts.length){status('Invalid loop bars');return;}loop=[d.starts[a-1],d.starts[b]];position=loop[0];$('loop').textContent='Loop on';});
  $('click').onchange=()=>change(()=>{});
