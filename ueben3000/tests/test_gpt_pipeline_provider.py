@@ -62,6 +62,15 @@ class IntegratedProvider(unittest.TestCase):
         p=self.provider(mock,"journal2");p.begin_pass("first:1")
         with self.assertRaises(ProviderError):p(SOL,PROMPT,SPEC,CROP,DRAFT_SCHEMA)
         self.assertEqual(self.paths,["/input_tokens",""])
+    def test_settled_response_recovers_without_counter_or_dispatch(self):
+        def mock(path,body):
+            self.paths.append(path)
+            if path=="/input_tokens":return {"input_tokens":1000}
+            return {"status":"completed","usage":{"input_tokens":1000,"output_tokens":500},"output":[{"type":"message","content":[{"type":"output_text","text":json.dumps(draft())}]}]}
+        self.p.set_budget(self.month,1_000_000,20_000)
+        p=self.provider(mock,"journal1");p.begin_pass("first:1");self.assertEqual(p(SOL,PROMPT,SPEC,CROP,DRAFT_SCHEMA),draft())
+        self.p.close();self.p=Pipeline(self.root)
+        p=self.provider(mock,"journal2");self.assertEqual(p.recover_pass(SOL,PROMPT,SPEC,CROP,DRAFT_SCHEMA,"first:1"),draft());self.assertIsNone(p.recover_pass(SOL,PROMPT,SPEC,CROP,DRAFT_SCHEMA,"first:2"));self.assertEqual(self.paths,["/input_tokens",""])
     def test_missing_pass_or_wrong_source_blocks_before_remote(self):
         def mock(path,body):self.fail("Unexpected remote request")
         self.p.set_budget(self.month,1_000_000,20_000)

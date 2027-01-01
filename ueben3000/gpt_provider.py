@@ -226,6 +226,44 @@ class OpenAIProvider:
         self.usage.append({"model":model,"input_tokens":actual_in,"output_tokens":actual_out,"estimated_usd":str(actual)})
         self._record("usage",{**self.usage[-1],"total_estimated_or_reserved_usd":str(self.reserved)})
 
+        return self.parse_completed(response)
+
+    def recover_pass(self,model,prompt,spec,crop,schema,pass_id,*,layout=False):
+        """Recover exactly one settled response without a remote request.
+
+        No result means no reservation existed; an ambiguous or incomplete
+        reservation is deliberately not replayed. A new stage lease is needed.
+        """
+        from pipeline import digest
+        if self._pipeline is None or self._pass_id is not None or not isinstance(pass_id,str) or not re.fullmatch(r"[a-zA-Z0-9:_-]{1,120}",pass_id):
+            raise ProviderError("Recovery requires a bound stage and stable pass identity")
+        if layout:
+            from gpt_layout import validate_page_spec
+            validate_page_spec(spec)
+        else:
+            validate_spec(spec)
+        if not isinstance(crop,bytes) or not 0<len(crop)<=8*1024*1024 or sha(crop)!=spec["crop_sha256"] or model not in RATES:
+            raise ProviderError("Recovered crop or model differs")
+        ledger,job,stage,token=self._pipeline
+        ledger.owned(job,stage,token)
+        fmt="ueben_layout_page" if layout else "ueben_notation_chunk"
+        k=digest({"scope":spec,"prompt":prompt,"schema":schema,"format":fmt,
+                  "model":model,"pass":pass_id,"cap":self.max_output_tokens,
+                  "reasoning":{"effort":"medium" if model==SOL else "high"}})
+        row=ledger.db.execute("SELECT * FROM api_reservation WHERE request_key=?",(k,)).fetchone()
+        if row is None:return None
+        if row["job"]!=job or row["stage"]!=stage or row["source_sha"]!=spec["source_sha256"] or row["actual_micros"] is None or not row["response_sha"]:
+            raise ProviderError("Prior request needs reconciliation; no automatic replay")
+        try:
+            raw=json.loads(ledger.artifact(row["response_sha"]).read_text())
+        except (ValueError,OSError) as exc:
+            raise ProviderError("Recovered response missing or modified; no replay") from exc
+        return self.parse_completed(raw)
+
+    @staticmethod
+    def parse_completed(response):
+        if not isinstance(response,dict):
+            raise ProviderError("Invalid API response")
         if response.get("status")!="completed":
             raise ProviderError("Incomplete or failed model response")
         output=response.get("output",[])
@@ -243,4 +281,5 @@ class OpenAIProvider:
             return json.loads(items[0]["text"])
         except (ValueError,TypeError,KeyError):
             raise ProviderError("Structured result was not JSON") from None
+
 

@@ -1,0 +1,255 @@
+"""Durable exact-source layout and transcription stage adapters.
+
+A confirmed layout may be reused from an authorized existing score. Fresh
+scope/proposals require independent evidence; no unreviewed manifest is
+promoted by this module. The paid provider must be stage-fenced and have an
+explicit budget. Retain every pass, including structural failures. Localize
+Astra work to disputed lane/bar regions rather than retrying the whole score.
+"""
+import json,tempfile
+from pathlib import Path
+from pipeline import GATES,require,ishash,digest,tx
+from pipeline_intake import source_manifest,inspect_pdf,encoded
+from gpt_score import validate_manifest,prepare,load_prepared,write_json
+from gpt_notation import SOL,ASTRA,InvalidDraft,sha,obj,arr,NUM,STR
+from gpt_real_benchmark import norm,PROMPT,SCHEMA,full_tie_consensus
+from gpt_real_resume import consensus
+from localized_review import reviewed_bands,make_local
+
+def receipt(p,claim,artifact):
+    p.complete(claim['job'],claim['stage'],claim['token'],{'job':claim['job'],'stage':claim['stage'],'input_sha':claim['input_sha'],'artifact_sha':artifact,'checks':{k:True for k in GATES[claim['stage']]}})
+def dependency(p,job,stage):
+    row=p.stage(job,stage);require(row['state']=='done','Required stage not complete');r=json.loads(row['receipt']);require(digest(r)==row['receipt_sha'],'Stage receipt differs');return json.loads(p.artifact(r['artifact_sha']).read_text())
+def hold(p,claim,reason,hashes):
+    h=p.put_artifact(encoded({'format':'ueben-review-evidence-1','job':claim['job'],'stage':claim['stage'],'input_sha':claim['input_sha'],'artifacts':sorted(set(hashes)),'reason':reason}));return p.hold(claim['job'],claim['stage'],claim['token'],h)
+
+def do_layout_from_manifest(p,claim,scope_sha):
+    """Use a trusted exact-edition layout receipt, not a bare GPT proposal."""
+    require(claim['stage']=='layout','Wrong layout claim');p.owned(claim['job'],'layout',claim['token']);_,source=source_manifest(p,claim['job']);scope=json.loads(p.artifact(scope_sha).read_text())
+    require(set(scope)=={'format','source_sha','manifest','page_roles','staff_bands','scope_evidence_sha'} and scope['format']=='ueben-layout-reviewed-1' and scope['source_sha']==source['source_sha'],'Missing exact source layout evidence')
+    m=validate_manifest(scope['manifest']);require(m['source_sha256']==source['source_sha'],'Layout source differs')
+    proof=json.loads(p.artifact(scope['scope_evidence_sha']).read_text());require(proof=={'format':'ueben-layout-evidence-1','source_sha':source['source_sha'],'manifest_sha':digest(m),'page_roles_sha':digest(scope['page_roles']),'staff_bands_sha':digest(scope['staff_bands']),'method':'verified-existing-source-or-independent-visual-review'},'Layout evidence scope differs')
+    pages=inspect_pdf(p.artifact(source['source_sha']));roles=scope['page_roles'];require(isinstance(roles,list) and len(roles)==pages and all(r in ('music','nonmusic') for r in roles) and {i+1 for i,r in enumerate(roles) if r=='music'}=={c['page'] for c in m['chunks']},'Source page coverage incomplete')
+    require(isinstance(scope['staff_bands'],list) and len(scope['staff_bands'])==len(m['chunks']),'Staff geometry scope missing')
+    with tempfile.TemporaryDirectory(dir=p.root) as d:
+        d=Path(d);write_json(d/'manifest.json',m);prepare(p.artifact(source['source_sha']),d/'manifest.json',d/'prepared');_,entries=load_prepared(d/'prepared');chunks=[]
+        for entry,bands in zip(entries,scope['staff_bands']):
+            spec=entry['spec'];raw=(d/'prepared'/'crops'/f"{entry['index']:04d}.png").read_bytes();h=p.put_artifact(raw);require(h==spec['crop_sha256'],'Crop bytes differ')
+            # Missing/uncertain bands deliberately do not allow localized rereading.
+            if bands is not None:
+                require(isinstance(bands,list) and len(bands)==2,'Require paired staff readings');bands=reviewed_bands(spec,*bands)
+            chunks.append({'spec':spec,'crop_sha':h,'bands':bands})
+    layout={'format':'ueben-pipeline-layout-1','source_sha':source['source_sha'],'manifest':m,'scope_sha':scope_sha,'chunks':chunks}
+    h=p.put_artifact(encoded(layout));receipt(p,claim,h);return h
+
+class PassReader:
+    def __init__(self,p,claim,provider):
+        self.p=p;self.claim=claim;self.provider=provider
+        p.db.execute('''CREATE TABLE IF NOT EXISTS notation_passes(job TEXT NOT NULL,stage TEXT NOT NULL,pass_id TEXT NOT NULL,scope_sha TEXT NOT NULL,artifact_sha TEXT NOT NULL,PRIMARY KEY(job,stage,pass_id))''')
+    def read(self,spec,raw,model,pass_id,prompt=PROMPT,schema=SCHEMA,*,layout=False,staff=False):
+        p,c=self.p,self.claim;p.owned(c['job'],c['stage'],c['token']);require(sha(raw)==spec['crop_sha256'],'Exact source crop differs')
+        scope=digest({'model':model,'spec':spec,'prompt':prompt,'schema':schema,'layout':layout,'staff':staff})
+        row=p.db.execute('SELECT scope_sha,artifact_sha FROM notation_passes WHERE job=? AND stage=? AND pass_id=?',(c['job'],c['stage'],pass_id)).fetchone()
+        if row:
+            require(row['scope_sha']==scope,'Stable pass identity conflict');return json.loads(p.artifact(row['artifact_sha']).read_text()),row['artifact_sha']
+        require(self.provider is not None,'No authorized provider or retained pass')
+        # The real provider is bound by the caller to this exact lease and
+        # private budget. It can recover a settled response after a crash.
+        recovered=self.provider.recover_pass(model,prompt,spec,raw,schema,pass_id,layout=layout)
+        if recovered is None:
+            self.provider.begin_pass(pass_id);recovered=(self.provider.layout if layout else self.provider)(model,prompt,spec,raw,schema)
+        if staff:
+            validate=lambda v:staff_geometry(spec,v)
+        elif layout:
+            from gpt_layout import validate_proposal
+            validate=lambda v:validate_proposal(v)
+        else:validate=lambda v:norm(spec,v)
+        try: normalized=validate(recovered)
+        except (InvalidDraft,ValueError,TypeError,KeyError):normalized=None
+        r={'pass_id':pass_id,'model':model,'raw':recovered,'normalized':normalized,'valid':normalized is not None};h=p.put_artifact(encoded(r))
+        with tx(p.db):
+            p.db.execute('INSERT OR IGNORE INTO notation_passes VALUES(?,?,?,?,?)',(c['job'],c['stage'],pass_id,scope,h))
+            old=p.db.execute('SELECT scope_sha,artifact_sha FROM notation_passes WHERE job=? AND stage=? AND pass_id=?',(c['job'],c['stage'],pass_id)).fetchone();require(old['scope_sha']==scope and old['artifact_sha']==h,'Concurrent pass differs')
+        return r,h
+
+STAFF_SCHEMA=obj({'bands':arr(obj({'lane':STR,'bounds':arr(NUM)})),'issues':arr(STR)})
+STAFF_PROMPT="""Only inspect the supplied exact original system crop. Identify each
+named vocal staff's complete vertical band including notes, key, clef,
+lyrics and associated markings. Give [top,bottom] in integer ten-thousandths
+of the image height. Preserve top-to-bottom lane order and include no score
+content other than geometry. If lanes overlap ambiguously, are missing or
+cannot be identified reliably, report issues rather than guessing."""
+def staff_geometry(spec,v):
+    require(isinstance(v,dict) and set(v)=={'bands','issues'} and v['issues']==[] and isinstance(v['bands'],list),'Unresolved staff geometry')
+    rows=v['bands'];require([x.get('lane') for x in rows]==spec['lanes'] and all(set(x)=={'lane','bounds'} for x in rows),'Missing or reordered staff geometry')
+    result={x['lane']:x['bounds'] for x in rows}
+    # Use the same exact independent geometry validator for each reading.
+    validation_spec={'format':'ueben-transcription-chunk-1','source_sha256':spec['source_sha256'],'crop_sha256':spec['crop_sha256'],'page':spec['page'],'bars':[{'bar':1,'quarters_numerator':4,'quarters_denominator':1}],'lanes':spec['lanes'],'source_reviewed_for_transcription':True,'render_permission_confirmed':True}
+    reviewed_bands(validation_spec,result,result);return result
+
+def obtain_bands(reader,spec,raw,index):
+    from gpt_layout import validate_page_spec
+    scope=validate_page_spec({'format':'ueben-layout-page-1','source_sha256':spec['source_sha256'],'crop_sha256':spec['crop_sha256'],'page':spec['page'],'lanes':spec['lanes'],'previous_meter':None,'render_permission_confirmed':True});passes=[];hashes=[]
+    for k in (1,2):
+        r,h=reader.read(scope,raw,SOL,f'system:{index}:staff-geometry:{k}',STAFF_PROMPT,STAFF_SCHEMA,layout=True,staff=True);passes.append(r);hashes.append(h)
+    if not all(r['valid'] for r in passes):return None,hashes
+    try:return reviewed_bands(spec,passes[0]['normalized'],passes[1]['normalized']),hashes
+    except (InvalidDraft,ValueError,TypeError,KeyError):return None,hashes
+
+def parent_grid(spec,passes):
+    """Only identical fully normalized parent cells are reused."""
+    result={}
+    if len(passes)!=2 or not all(x['valid'] for x in passes):return result
+    for a,b in zip(passes[0]['normalized']['bars'],passes[1]['normalized']['bars']):
+        for x,y in zip(a['lanes'],b['lanes']):
+            if x==y:result[(a['bar'],x['lane'])]=x['events']
+    return result
+
+def contiguous(numbers,required):
+    out=[]
+    for n in numbers:
+        if n not in required:continue
+        if not out or out[-1][-1]+1!=n:out.append([])
+        out[-1].append(n)
+    return out
+
+def localized_chunk(reader,chunk,index):
+    p=reader.p;spec=chunk['spec'];raw=p.artifact(chunk['crop_sha']).read_bytes();passes=[];hashes=[]
+    for k in (1,2):
+        r,h=reader.read(spec,raw,SOL,f'system:{index}:sol:{k}');passes.append(r);hashes.append(h)
+    grid=parent_grid(spec,passes);numbers=[b['bar'] for b in spec['bars']];bands=chunk['bands']
+    if len(grid)<len(numbers)*len(spec['lanes']) and bands is None:
+        bands,geometry_hashes=obtain_bands(reader,spec,raw,index);hashes+=geometry_hashes
+        if bands is None:return None,hashes
+    for lane in spec['lanes']:
+        missing={n for n in numbers if (n,lane) not in grid}
+        if missing and bands is None:return None,hashes
+        for run in contiguous(numbers,missing):
+            local=make_local(spec,raw,bands,lane,run);localpasses=[]
+            p.put_artifact(local['image'])
+            for k in (1,2):
+                pass_id=f'system:{index}:lane:{lane}:{run[0]}-{run[-1]}:astra:{k}'
+                r,h=reader.read(local['spec'],local['image'],ASTRA,pass_id,local['prompt'],SCHEMA);localpasses.append(r);hashes.append(h)
+            agreed=consensus(local['spec'],localpasses)
+            if agreed is None:return None,hashes
+            for b in agreed['bars']:grid[(b['bar'],lane)]=b['lanes'][0]['events']
+    require(len(grid)==len(numbers)*len(spec['lanes']),'Missing normalized lane/bar cells')
+    candidate={'bars':[{'bar':b,'lanes':[{'lane':l,'events':grid[(b,l)]} for l in spec['lanes']]} for b in numbers],'issues':[]}
+    try:return norm(spec,candidate),hashes
+    except (InvalidDraft,ValueError,TypeError,KeyError):return None,hashes
+
+def receive_notation_correction(p,claim,layout):
+    p.db.execute("CREATE TABLE IF NOT EXISTS notation_corrections(job TEXT NOT NULL,crop_sha TEXT NOT NULL,correction_sha TEXT NOT NULL,PRIMARY KEY(job,crop_sha))")
+    h=claim.get('correction_sha')
+    if not h:return
+    outer=json.loads(p.artifact(h).read_text());issue=p.db.execute('SELECT * FROM review_outbox WHERE id=?',(outer['issue_id'],)).fetchone()
+    require(issue is not None and issue['job']==claim['job'] and issue['stage']=='transcribe' and issue['status']=='resolved' and issue['correction_sha']==h,'Correction not an exact resolved review')
+    item=json.loads(p.artifact(outer['artifact_sha']).read_text());require(set(item)=={'format','source_sha','crop_sha','draft','method'} and item['format']=='ueben-notation-correction-1' and item['source_sha']==layout['source_sha'] and item['method']=='independent-visual-source-review','Missing exact notation correction')
+    evidence=json.loads(p.artifact(issue['evidence_sha']).read_text());require(item['crop_sha'] in evidence['artifacts'],'Correction not in reviewed evidence')
+    chunk=next((x for x in layout['chunks'] if x['crop_sha']==item['crop_sha']),None);require(chunk is not None,'Correction crop does not exist in source layout')
+    require(norm(chunk['spec'],item['draft'])==item['draft'],'Correction not structurally normalized')
+    with tx(p.db):
+        previous=p.db.execute('SELECT correction_sha FROM notation_corrections WHERE job=? AND crop_sha=?',(claim['job'],item['crop_sha'])).fetchone();require(previous is None or previous['correction_sha']==h,'Conflicting correction requires reconciliation')
+        p.db.execute('INSERT OR IGNORE INTO notation_corrections VALUES(?,?,?)',(claim['job'],item['crop_sha'],h))
+
+def retained_correction(p,claim,chunk):
+    row=p.db.execute('SELECT correction_sha FROM notation_corrections WHERE job=? AND crop_sha=?',(claim['job'],chunk['crop_sha'])).fetchone()
+    if not row:return None,None
+    outer=json.loads(p.artifact(row['correction_sha']).read_text());item=json.loads(p.artifact(outer['artifact_sha']).read_text());require(norm(chunk['spec'],item['draft'])==item['draft'],'Retained correction differs');return item['draft'],row['correction_sha']
+
+def do_transcribe(p,claim,provider):
+    require(claim['stage']=='transcribe','Wrong transcription claim');layout=dependency(p,claim['job'],'layout');require(layout['format']=='ueben-pipeline-layout-1','Wrong layout stage receipt');reader=PassReader(p,claim,provider);records=[];receive_notation_correction(p,claim,layout)
+    for i,chunk in enumerate(layout['chunks'],1):
+        corrected,review_sha=retained_correction(p,claim,chunk)
+        if corrected is None:result,h=localized_chunk(reader,chunk,i)
+        else:result,h=corrected,[review_sha]
+        if result is None:
+            return hold(p,claim,'Unresolved localized notation; inspect exact source crop and independent readings',[chunk['crop_sha'],*h])
+        records.append({'spec':chunk['spec'],'agreed':result,'pass_hashes':h,'correction_sha':review_sha})
+    if not full_tie_consensus(records):return hold(p,claim,'Cross-system tie continuity unresolved',[c['crop_sha'] for c in layout['chunks']])
+    artifact=p.put_artifact(encoded({'format':'ueben-pipeline-transcription-draft-1','source_sha':layout['source_sha'],'layout_sha':digest(layout),'chunks':records,'score_verified':False}))
+    receipt(p,claim,artifact);return None
+
+def do_layout_propose(p,claim,scope_sha,provider):
+    """Independent per-page geometry from a source-bound metadata scope.
+
+    The scope includes explicitly supported meter/lane/tempo/dynamics metadata
+    (from an exact verified prior source or independent visual examination).
+    Page readings determine actual systems and durations. Agreeing, complete
+    proposals progress without a blanket sign-off; failed pages go to Dot.
+    """
+    from gpt_layout import validate_scope,validate_page_spec,merge,PROMPT as LP,PAGE_SCHEMA
+    from gpt_score import raster_page
+    require(claim['stage']=='layout','Wrong layout claim');p.owned(claim['job'],'layout',claim['token']);_,source=source_manifest(p,claim['job']);q=json.loads(p.artifact(scope_sha).read_text());require(set(q)=={'format','scope','marks','scope_evidence_sha'} and q['format']=='ueben-layout-input-1','Missing source metadata scope')
+    s=validate_scope(q['scope']);require(s['source_sha256']==source['source_sha'],'Scope source differs')
+    proof=json.loads(p.artifact(q['scope_evidence_sha']).read_text());require(proof=={'format':'ueben-layout-input-evidence-1','source_sha':source['source_sha'],'scope_sha':digest(s),'marks_sha':digest(q['marks']),'method':'verified-existing-source-or-independent-visual-review'},'Source metadata evidence differs')
+    reader=PassReader(p,claim,provider);n=inspect_pdf(p.artifact(source['source_sha']));bar=s['first_bar'];meter=None;chunks=[];bars=[];roles=[];page_receipts=[]
+    with tempfile.TemporaryDirectory(dir=p.root) as d:
+        for i in range(1,n+1):
+            target=Path(d)/f'{i:04d}.png';raster_page(p.artifact(source['source_sha']),i,target);raw=target.read_bytes();h=p.put_artifact(raw)
+            spec=validate_page_spec({'format':'ueben-layout-page-1','source_sha256':source['source_sha'],'crop_sha256':h,'page':i,'lanes':[l['lane'] for l in s['lanes']],'previous_meter':meter,'render_permission_confirmed':True});passes=[];ph=[]
+            for k in (1,2):
+                v,phash=reader.read(spec,raw,SOL,f'layout:page:{i}:sol:{k}',LP,PAGE_SCHEMA,layout=True);passes.append(v);ph.append(phash)
+            geometry=merge(passes[0]['normalized'],passes[1]['normalized']) if all(v['valid'] for v in passes) else None
+            if geometry is None:return hold(p,claim,'Independent page geometry disagrees; inspect this page',[h,*ph])
+            roles.append('music' if geometry else 'nonmusic');page_receipts.extend(ph)
+            for system in geometry:
+                ids=[]
+                for b in system['bars']:
+                    if b['printed_bar'] not in (None,bar):return hold(p,claim,'Printed bar label differs from continuous interpretation',[h,*ph])
+                    ids.append(bar);bars.append({'bar':bar,**{k:v for k,v in b.items() if k!='printed_bar'}});meter=[b['beats'],b['beat_type']];bar+=1
+                chunks.append({'page':i,'bbox':system['bbox'],'bars':ids})
+    manifest={'format':'ueben-gpt-score-1','source_sha256':source['source_sha'],'source_reviewed_for_transcription':True,'render_permission_confirmed':True,'source_scope_complete':True,'title':s['title'],'composer':s['composer'],'bpm':s['bpm'],'lanes':s['lanes'],'ignored_source_lanes':s['ignored_source_lanes'],'bars':bars,'chunks':chunks,'marks':q['marks']}
+    try:validate_manifest(manifest)
+    except (InvalidDraft,ValueError,TypeError,KeyError):return hold(p,claim,'Source marks or measure scope conflict with independent layout',[scope_sha,*page_receipts])
+    # Record actual independent page receipts separately; no inference of staff
+    # bands. If a reading disagrees later, obtain reviewed geometry or Dot review.
+    bands=[None]*len(chunks);evidence=p.put_artifact(encoded({'format':'ueben-layout-evidence-1','source_sha':source['source_sha'],'manifest_sha':digest(manifest),'page_roles_sha':digest(roles),'staff_bands_sha':digest(bands),'method':'verified-existing-source-or-independent-visual-review'}));reviewed=p.put_artifact(encoded({'format':'ueben-layout-reviewed-1','source_sha':source['source_sha'],'manifest':manifest,'page_roles':roles,'staff_bands':bands,'scope_evidence_sha':evidence}));return do_layout_from_manifest(p,claim,reviewed)
+
+def do_layout(p,claim,scope_sha,provider=None):
+    """Route fresh/existing layout and exact Dot correction, never infer scope."""
+    if claim.get('correction_sha'):
+        outer=json.loads(p.artifact(claim['correction_sha']).read_text());row=p.db.execute('SELECT * FROM review_outbox WHERE id=?',(outer['issue_id'],)).fetchone()
+        require(row is not None and row['job']==claim['job'] and row['stage']=='layout' and row['status']=='resolved' and row['correction_sha']==claim['correction_sha'],'Layout correction scope differs');scope_sha=outer['artifact_sha']
+    scope=json.loads(p.artifact(scope_sha).read_text());kind=scope.get('format')
+    if kind=='ueben-layout-reviewed-1':return do_layout_from_manifest(p,claim,scope_sha)
+    if kind=='ueben-layout-input-1':return do_layout_propose(p,claim,scope_sha,provider)
+    raise ValueError('Unsupported layout evidence')
+
+def do_verify(p,claim,reference_sha):
+    """Verify against separate source-bound readings, not model agreement alone.
+
+    Reference is produced by trusted exact-edition reuse or independent visual
+    examination of the authorized source. Reference readings are normalized
+    again on exact original crop scopes and compared measure by measure.
+    """
+    require(claim['stage']=='verify','Wrong verification claim');p.owned(claim['job'],'verify',claim['token']);layout=dependency(p,claim['job'],'layout');draft=dependency(p,claim['job'],'transcribe')
+    require(draft['format']=='ueben-pipeline-transcription-draft-1' and draft['source_sha']==layout['source_sha'] and draft['layout_sha']==digest(layout),'Draft source or reviewed layout differs')
+    p.db.execute("CREATE TABLE IF NOT EXISTS verification_corrections(job TEXT NOT NULL,crop_sha TEXT NOT NULL,correction_sha TEXT NOT NULL,PRIMARY KEY(job,crop_sha))")
+    if claim.get('correction_sha'):
+        outer=json.loads(p.artifact(claim['correction_sha']).read_text());row=p.db.execute('SELECT * FROM review_outbox WHERE id=?',(outer['issue_id'],)).fetchone();require(row is not None and row['job']==claim['job'] and row['stage']=='verify' and row['status']=='resolved' and row['correction_sha']==claim['correction_sha'],'Verification correction scope differs')
+        item=json.loads(p.artifact(outer['artifact_sha']).read_text());require(set(item)=={'format','source_sha','crop_sha','draft','method','reference_sha'} and item['format']=='ueben-verify-correction-1' and item['source_sha']==layout['source_sha'] and item['reference_sha']==reference_sha and item['method']=='independent-visual-source-review','Correction not tied to original independent reference')
+        evidence=json.loads(p.artifact(row['evidence_sha']).read_text());require(item['crop_sha'] in evidence['artifacts'],'Wrong correction crop evidence');scope_match=False
+        for evidence_hash in evidence['artifacts']:
+            if evidence_hash==item['crop_sha']:continue
+            try: proposal=json.loads(p.artifact(evidence_hash).read_text())
+            except (ValueError,UnicodeDecodeError):continue
+            if isinstance(proposal,dict) and proposal.get('format')=='ueben-verification-reference-slice-1' and proposal.get('reference_sha')==reference_sha and proposal.get('crop_sha')==item['crop_sha']:scope_match=True
+        require(scope_match,'Wrong independent reference evidence');loc=next((x for x in layout['chunks'] if x['crop_sha']==item['crop_sha']),None);require(loc is not None and norm(loc['spec'],item['draft'])==item['draft'],'Correction shape or source differs')
+        with tx(p.db):
+            prev=p.db.execute('SELECT correction_sha FROM verification_corrections WHERE job=? AND crop_sha=?',(claim['job'],item['crop_sha'])).fetchone();require(prev is None or prev['correction_sha']==claim['correction_sha'],'Different verification correction');p.db.execute('INSERT OR IGNORE INTO verification_corrections VALUES(?,?,?)',(claim['job'],item['crop_sha'],claim['correction_sha']))
+    ref=json.loads(p.artifact(reference_sha).read_text());require(set(ref)=={'format','source_sha','layout_sha','method','readings'} and ref['format']=='ueben-independent-notation-reference-1' and ref['source_sha']==layout['source_sha'] and ref['layout_sha']==digest(layout) and ref['method'] in ('verified-exact-edition','independent-visual-source-review'),'Independent source evidence required')
+    require(isinstance(ref['readings'],list) and len(ref['readings'])==len(draft['chunks'])==len(layout['chunks']),'Reference coverage differs')
+    merged=[]
+    for i,(r,c,l) in enumerate(zip(ref['readings'],draft['chunks'],layout['chunks']),1):
+        require(set(r)=={'spec','draft'} and r['spec']==c['spec']==l['spec'],'Independent reference crop scope differs');p.artifact(l['crop_sha'])
+        slice_sha=p.put_artifact(encoded({'format':'ueben-verification-reference-slice-1','reference_sha':reference_sha,'crop_sha':l['crop_sha'],'reading':r}))
+        try: normalized=norm(r['spec'],r['draft'])
+        except (InvalidDraft,ValueError,TypeError,KeyError):return hold(p,claim,'Independent reference contains unresolved source notation',[l['crop_sha'],slice_sha,*c['pass_hashes']])
+        candidate=c['agreed'];correction=p.db.execute('SELECT correction_sha FROM verification_corrections WHERE job=? AND crop_sha=?',(claim['job'],l['crop_sha'])).fetchone()
+        if correction:
+            outer=json.loads(p.artifact(correction['correction_sha']).read_text());item=json.loads(p.artifact(outer['artifact_sha']).read_text());require(item['reference_sha']==reference_sha,'Retained correction used different reference');candidate=norm(l['spec'],item['draft'])
+        if normalized!=candidate:return hold(p,claim,'Independent visual reference differs from candidate system',[l['crop_sha'],slice_sha,*c['pass_hashes']])
+        merged.append({'spec':l['spec'],'agreed':normalized})
+    require(full_tie_consensus(merged),'Reference has unresolved cross-system ties')
+    artifact=p.put_artifact(encoded({'format':'ueben-pipeline-verified-notation-1','source_sha':layout['source_sha'],'layout_sha':digest(layout),'reference_sha':reference_sha,'chunks':merged,'score_verified':True}));receipt(p,claim,artifact);return None

@@ -1,0 +1,64 @@
+import datetime,json,tempfile,unittest
+from pathlib import Path
+from pipeline import Pipeline,digest
+from pipeline_intake import admit,encoded,do_source,do_rights,attach_rights
+from pipeline_notation import do_layout_from_manifest,do_layout_propose,do_transcribe,do_verify,dependency
+from gpt_provider import OpenAIProvider
+from gpt_notation import SOL,ASTRA
+from test_gpt_score import fixture,manifest
+from gpt_real_benchmark import norm
+
+def response(draft):return {'status':'completed','usage':{'input_tokens':1000,'output_tokens':200},'output':[{'type':'message','content':[{'type':'output_text','text':json.dumps(draft)}]}]}
+class NotationPipeline(unittest.TestCase):
+ def setUp(self):
+  self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name);self.p=Pipeline(self.root/'ledger');source=self.root/'original.pdf';fixture(source);self.m=manifest(source);raw=source.read_bytes();self.sha=self.m['source_sha256'];o={'provider':'library','locator':'original-technical-fixture','version':'1'}
+  access=self.p.put_artifact(encoded({'format':'ueben-source-access-1','source_sha':self.sha,'origin':o,'authorized_source':True,'purpose':'private-rehearsal-preparation'}));self.job=admit(self.p,raw,o,access,'a'*64)[0];do_source(self.p,self.p.claim(stages=['source']))
+  rs={'private_render_permission':True,'allow_remote_transcription':True,'distribution_permission':False};eh=self.p.put_artifact(encoded({'format':'ueben-permission-evidence-1','source_sha':self.sha,**rs}));rh=self.p.put_artifact(encoded({'format':'ueben-rights-1','source_sha':self.sha,**rs,'permission_evidence_sha':eh}));attach_rights(self.p,self.job,rh);do_rights(self.p,self.p.claim(stages=['rights']))
+  bands={'S':[500,2400],'A':[2500,4700],'T':[4800,7100],'B':[7200,9700]};g=[None,None] if self._testMethodName=='test_fresh_staff_geometry_on_demand' else [[bands,bands],[bands,bands]];roles=['music'];proof=self.p.put_artifact(encoded({'format':'ueben-layout-evidence-1','source_sha':self.sha,'manifest_sha':digest(self.m),'page_roles_sha':digest(roles),'staff_bands_sha':digest(g),'method':'verified-existing-source-or-independent-visual-review'}));scope=self.p.put_artifact(encoded({'format':'ueben-layout-reviewed-1','source_sha':self.sha,'manifest':self.m,'page_roles':roles,'staff_bands':g,'scope_evidence_sha':proof}))
+  if self._testMethodName!='test_fresh_page_proposal':do_layout_from_manifest(self.p,self.p.claim(stages=['layout']),scope)
+  self.claim=self.p.claim(stages=['layout'] if self._testMethodName=='test_fresh_page_proposal' else ['transcribe']);self.p.set_budget(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m'),1_000_000,1_000_000);self.calls=[];self.sol_count={}
+ def tearDown(self):self.p.close();self.temp.cleanup()
+ def provider(self,name,disagree=True,fail_local=False):
+  def mock(path,body):
+   if path=='/input_tokens':return {'input_tokens':1000}
+   spec=json.loads(body['input'][1]['content'][0]['text'].split('Inspect this exact source scope: ',1)[1]);model=body['model']
+   if 'previous_meter' in spec:
+    self.calls.append((model,'geometry',list(spec['lanes'])));return response({'bands':[{'lane':l,'bounds':v} for l,v in zip(spec['lanes'],([500,2400],[2500,4700],[4800,7100],[7200,9700]))],'issues':[]})
+   self.calls.append((model,[b['bar'] for b in spec['bars']],list(spec['lanes'])))
+   num=spec['bars'][0]['bar'];idx=(num,model);self.sol_count[idx]=self.sol_count.get(idx,0)+1
+   bars=[]
+   for b in spec['bars']:
+    lanes=[]
+    for lane in spec['lanes']:
+     pitch={'S':'C5','A':'E4','T':'G4','B':'C3'}[lane]
+     if disagree and model==SOL and num==1 and lane=='S' and self.sol_count[idx]==2:pitch='D5'
+     if fail_local and model==ASTRA:pitch='D5' if self.sol_count[idx]==2 else pitch
+     lanes.append({'lane':lane,'events':[{'p':[pitch],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]})
+    bars.append({'bar':b['bar'],'lanes':lanes})
+   return response({'bars':bars,'issues':[]})
+  p=OpenAIProvider(allow_remote=True,budget_usd=1,max_calls=20,max_output_tokens=1024,request=mock);p.bind_pipeline(self.p,self.claim);p.start_journal(self.root/name);return p
+ def test_localizes_only_disagreement_and_keeps_draft_unverified(self):
+  self.assertIsNone(do_transcribe(self.p,self.claim,self.provider('journal')));self.assertEqual(self.p.stage(self.job,'transcribe')['state'],'done')
+  self.assertEqual(self.calls,[(SOL,[1],list('SATB')),(SOL,[1],list('SATB')),(ASTRA,[1],['S']),(ASTRA,[1],['S']),(SOL,[2],list('SATB')),(SOL,[2],list('SATB'))])
+  d=dependency(self.p,self.job,'transcribe');self.assertFalse(d['score_verified']);self.assertEqual(len(d['chunks']),2);self.assertEqual(self.p.stage(self.job,'verify')['state'],'pending')
+ def test_independent_reference_blocks_mismatch_then_revalidates_dot_correction(self):
+  import copy
+  do_transcribe(self.p,self.claim,self.provider('journal'));d=dependency(self.p,self.job,'transcribe');layout=dependency(self.p,self.job,'layout');readings=[{'spec':c['spec'],'draft':copy.deepcopy(c['agreed'])} for c in d['chunks']]
+  readings[0]['draft']['bars'][0]['lanes'][0]['events'][0]['p']=['D5'];reference=self.p.put_artifact(encoded({'format':'ueben-independent-notation-reference-1','source_sha':self.sha,'layout_sha':digest(layout),'method':'independent-visual-source-review','readings':readings}));claim=self.p.claim(stages=['verify']);issue=do_verify(self.p,claim,reference);self.assertIsNotNone(issue);self.assertEqual(self.p.stage(self.job,'compile')['state'],'pending');self.assertIsNone(self.p.claim(stages=['compile']))
+  row=self.p.pending_reviews()[0];ch=layout['chunks'][0];a=self.p.put_artifact(encoded({'format':'ueben-verify-correction-1','source_sha':self.sha,'crop_sha':ch['crop_sha'],'draft':readings[0]['draft'],'method':'independent-visual-source-review','reference_sha':reference}));c=self.p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));self.p.resolve(issue,c);claim=self.p.claim(stages=['verify']);self.assertIsNone(do_verify(self.p,claim,reference));self.assertTrue(dependency(self.p,self.job,'verify')['score_verified']);self.assertIsNotNone(self.p.claim(stages=['compile']))
+ def test_fresh_page_proposal(self):
+  scope={'format':'ueben-layout-scope-1','source_sha256':self.sha,'render_permission_confirmed':True,'title':self.m['title'],'composer':self.m['composer'],'bpm':self.m['bpm'],'lanes':self.m['lanes'],'ignored_source_lanes':[],'first_bar':1};marks=self.m['marks'];ev=self.p.put_artifact(encoded({'format':'ueben-layout-input-evidence-1','source_sha':self.sha,'scope_sha':digest(scope),'marks_sha':digest(marks),'method':'verified-existing-source-or-independent-visual-review'}));sh=self.p.put_artifact(encoded({'format':'ueben-layout-input-1','scope':scope,'marks':marks,'scope_evidence_sha':ev}))
+  values={'systems':[{'bbox':[500,1000,4900,8000],'bars':[{'beats':4,'beat_type':4,'quarters_numerator':4,'quarters_denominator':1,'printed_bar':1}]},{'bbox':[4500,1000,9500,8000],'bars':[{'beats':4,'beat_type':4,'quarters_numerator':4,'quarters_denominator':1,'printed_bar':2}]}],'issues':[]}
+  def mock(path,body):
+   if path=='/input_tokens':return {'input_tokens':1000}
+   self.calls.append(body['model']);return response(values)
+  provider=OpenAIProvider(allow_remote=True,budget_usd=1,max_calls=10,max_output_tokens=1024,request=mock);provider.bind_pipeline(self.p,self.claim);provider.start_journal(self.root/'layout-journal');do_layout_propose(self.p,self.claim,sh,provider)
+  self.assertEqual(self.calls,[SOL,SOL]);self.assertEqual(self.p.stage(self.job,'layout')['state'],'done');self.assertEqual(len(dependency(self.p,self.job,'layout')['chunks']),2)
+ def test_fresh_staff_geometry_on_demand(self):
+  self.assertIsNone(do_transcribe(self.p,self.claim,self.provider('journal')))
+  self.assertEqual(self.calls.count((SOL,'geometry',list('SATB'))),2)
+  self.assertEqual([x for x in self.calls if x[0]==ASTRA],[(ASTRA,[1],['S'])]*2)
+ def test_unresolved_region_holds_and_no_duplicate_spend_on_review(self):
+  issue=do_transcribe(self.p,self.claim,self.provider('journal',fail_local=True));self.assertIsNotNone(issue);self.assertEqual(self.p.stage(self.job,'transcribe')['state'],'held');self.assertEqual(len(self.calls),4)
+  row=self.p.pending_reviews()[0];layout=dependency(self.p,self.job,'layout');ch=layout['chunks'][0];spec=ch['spec'];draft=norm(spec,{'bars':[{'bar':1,'lanes':[{'lane':l,'events':[{'p':[{'S':'C5','A':'E4','T':'G4','B':'C3'}[l]],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]} for l in spec['lanes']]}],'issues':[]});a=self.p.put_artifact(encoded({'format':'ueben-notation-correction-1','source_sha':self.sha,'crop_sha':ch['crop_sha'],'draft':draft,'method':'independent-visual-source-review'}));c=self.p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':issue,'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));self.p.resolve(issue,c);self.claim=self.p.claim(stages=['transcribe']);self.assertIsNone(do_transcribe(self.p,self.claim,self.provider('journal2',fail_local=True)));self.assertEqual(len(self.calls),6)
+if __name__=='__main__':unittest.main()
