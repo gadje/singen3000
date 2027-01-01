@@ -30,14 +30,28 @@ jobs:
       - name: Provision stable stage-only secrets once without logging values
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-          UEBEN_HISTORY_STAGE_SERVICES: ${{ secrets.UEBEN_HISTORY_STAGE_SERVICES }}
+          UEBEN_STAGE_SERVICES: ${{ secrets.UEBEN_STAGE_SERVICES }}
           UEBEN_DRIVE_CONFIG: ${{ secrets.UEBEN_DRIVE_CONFIG }}
         shell: bash
         run: |
           set -euo pipefail
+          # Preflight the exact existing stopped staging machine before any
+          # secret-store mutation. Never apply to an unrelated or running app.
+          (cd ueben3000 && python3 - <<'PY'
+          from fly_finalize_repair_orchestrate import APP,MID,VID,OLD_IMAGE,api,machine,verify,need
+          m=machine();c=verify(m);need(api('GET').get('name')==APP and m.get('state')=='stopped' and (m.get('image_ref')or{}).get('digest')==OLD_IMAGE.split('@')[1] and not c.get('files'),'Unexpected staging resource')
+          ms=[x for x in api('GET','/machines') if x.get('state')!='destroyed'];need(len(ms)==1 and ms[0]['id']==MID,'Unexpected machine set')
+          PY
+          )
           python3 - <<'PY' | flyctl secrets import --stage -a ueben3000-renderer >/dev/null
-          import os,json
-          for k in ('UEBEN_HISTORY_STAGE_SERVICES','UEBEN_DRIVE_CONFIG'):
+          import os,json,re
+          c=json.loads(os.environ.get('UEBEN_STAGE_SERVICES',''))
+          roles=('history_receiver','review_worker','preview_write','preview_read')
+          assert set(c)=={'format','origin','sites_dispatch','dot_review_public_pem',*roles}
+          assert c['format']=='ueben-stage-services-1' and c['origin']=='https://ueben3000-publish-staging.stirringjade16.chatgpt.site'
+          assert all(re.fullmatch('[a-f0-9]{64}',c[k]) for k in roles) and len({c[k] for k in roles})==len(roles)
+          assert c['dot_review_public_pem'].startswith('-----BEGIN PUBLIC KEY-----\n')
+          for k in ('UEBEN_STAGE_SERVICES','UEBEN_DRIVE_CONFIG'):
               v=os.environ.get(k,''); decoded=json.loads(v); assert isinstance(decoded,dict) and len(v)<16384
               print(k+'='+json.dumps(decoded,separators=(',',':')))
           PY
@@ -48,7 +62,7 @@ jobs:
           set -euo pipefail
           ctx="$(mktemp -d)"
           trap 'rm -rf "$ctx"' EXIT
-          cp ueben3000/{history_bootstrap.py,drive_intake.py,drive_preview.py,pipeline.py,review_client.py,review_exchange.py,fly_history_receive.py} "$ctx/"
+          cp ueben3000/{history_bootstrap.py,drive_intake.py,drive_preview.py,pipeline.py,review_client.py,review_exchange.py,fly_history_receive.py,stage_services.py} "$ctx/"
           cat > "$ctx/Dockerfile" <<'DOCKER'
           FROM registry.fly.io/ueben3000-renderer@sha256:ffedc6778bee7b590e1309d13118a8aa4be5c7b0922cb000479328ac36cdd23f
           COPY *.py /app/
@@ -67,6 +81,15 @@ jobs:
           STAGING_IMAGE: ${{ steps.image.outputs.ref }}
         working-directory: ueben3000
         run: python3 fly_history_receive_orchestrate.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: review-worker-public-key-only
+          path: ${{ runner.temp }}/review-worker-public.pem
+          retention-days: 7
+          if-no-files-found: error
       - name: Remove registry credentials
         if: always()
-        run: docker logout registry.fly.io
+        run: |
+          rm -f -- "$RUNNER_TEMP/review-worker-public.pem"
+          docker logout registry.fly.io

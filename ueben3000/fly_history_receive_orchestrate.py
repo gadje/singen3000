@@ -1,7 +1,9 @@
 """Import reviewed history into private staging, verify metadata, restore image."""
-import os,re,subprocess,time
+import os,re,subprocess,time,hashlib
+from pathlib import Path
 from fly_finalize_repair_orchestrate import APP,MID,VID,OLD_IMAGE,api,machine,verify,wait_state,need
 IMPORT=re.compile(r'HISTORY_IMPORT_VERIFIED: ([a-f0-9]{64})')
+KEY=re.compile(r'REVIEW_WORKER_PUBLIC_KEY_READY: (\d+) ([a-f0-9]{64})')
 REFRESH=re.compile(r'DRIVE_METADATA_REFRESH_VERIFIED: (\d+) folders; (\d+) PDF records; no score download or job launch')
 def main():
  image=os.environ.get('STAGING_IMAGE','');need(re.fullmatch(r'registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}',image),'Unexpected staging image')
@@ -16,9 +18,14 @@ def main():
   while time.monotonic()<deadline:
    m=machine();verify(m);res=subprocess.run(['flyctl','logs','-a',APP,'--instance',MID,'--no-tail'],capture_output=True,text=True,timeout=45)
    if res.returncode==0:
-    a=IMPORT.findall(res.stdout);b=REFRESH.findall(res.stdout)
-    if a and b:
-     need(0<int(b[-1][0])<=100 and int(b[-1][1])<=3000,'Invalid metadata summary');print('HISTORY_IMPORT_VERIFIED:',a[-1],flush=True);print('DRIVE_METADATA_REFRESH_VERIFIED:',b[-1][0],'folders;',b[-1][1],'PDF records; no score download or job launch',flush=True);verified=True;break
+    a=IMPORT.findall(res.stdout);b=REFRESH.findall(res.stdout);k=KEY.findall(res.stdout)
+    if a and b and k:
+     need(0<int(b[-1][0])<=100 and int(b[-1][1])<=3000,'Invalid metadata summary');print('HISTORY_IMPORT_VERIFIED:',a[-1],flush=True);print('DRIVE_METADATA_REFRESH_VERIFIED:',b[-1][0],'folders;',b[-1][1],'PDF records; no score download or job launch',flush=True);size,digest=k[-1];need(500<int(size)<2048,'Invalid public key size')
+     dest=Path(os.environ['RUNNER_TEMP'])/'review-worker-public.pem';need(not dest.exists(),'Review key export already exists')
+     copied=subprocess.run(['flyctl','sftp','get','/data/review-worker-private/review-worker-public.pem',str(dest),'--machine',MID,'-a',APP,'--quiet'],capture_output=True,text=True,timeout=60)
+     need(copied.returncode==0 and dest.is_file() and dest.stat().st_size==int(size),'Public key export incomplete')
+     raw=dest.read_bytes();need(raw.startswith(b'-----BEGIN PUBLIC KEY-----\n') and hashlib.sha256(raw).hexdigest()==digest,'Public key export differs')
+     print('REVIEW_WORKER_PUBLIC_KEY_VERIFIED:',digest,flush=True);verified=True;break
    need(m.get('state')!='stopped','Guest stopped before history confirmation');time.sleep(10)
   need(verified,'No bounded history/metadata confirmation')
  finally:
