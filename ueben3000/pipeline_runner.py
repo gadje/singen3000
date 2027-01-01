@@ -3,7 +3,7 @@ and explicit failure reconciliation. No run loop automatically retries effects."
 import contextlib,json,threading,time
 from pathlib import Path
 from pipeline import Pipeline,require,tx,now,DAG,digest as digest_reference
-from pipeline_intake import do_source,do_rights
+from pipeline_intake import do_source,do_rights,encoded
 from pipeline_notation import do_layout,do_transcribe,do_verify,do_reuse_verified,dependency,hold,polyphony_layout
 from pipeline_compile import do_compile
 from pipeline_display import do_display
@@ -43,6 +43,35 @@ def heartbeat(p,claim,lease=180,interval=30):
         stop.set();t.join()
     require(not errors,'Stage heartbeat failed; reconcile before retry')
 
+def reference_evidence(p,layout,draft,extra=()):
+    """Bounded exact source + layout allows independent review of ALL crops."""
+    base=[p.put_artifact(encoded(draft)),p.put_artifact(encoded(layout))]
+    # Encrypted review transport base64 encodes each object before encryption;
+    # cap raw evidence conservatively to keep the 8MiB plaintext bound.
+    limit=5*1024*1024
+    size=sum(p.artifact(h).stat().st_size for h in base)
+    require(size<limit,'Reference metadata exceeds review packet bound; isolate passage')
+    candidates=[*extra,layout['source_sha'],*[x['crop_sha'] for x in layout['chunks']]]
+    for h in candidates:
+        if h in base:continue
+        n=p.artifact(h).stat().st_size
+        if size+n>limit:continue
+        base.append(h);size+=n
+        # The exact PDF and all crop geometry are sufficient to regenerate
+        # *every* original crop; do not send redundant image bytes.
+        if h==layout['source_sha']:break
+    return base
+
+def validate_reference_candidate(layout,candidate):
+    from gpt_real_benchmark import norm,full_tie_consensus
+    require(isinstance(candidate,dict) and set(candidate)=={'format','source_sha','layout_sha','method','readings'} and candidate['format']=='ueben-independent-notation-reference-1' and candidate['source_sha']==layout['source_sha'] and candidate['layout_sha']==digest_reference(layout) and candidate['method'] in ('verified-exact-edition','independent-visual-source-review'),'Reference scope differs')
+    require(isinstance(candidate['readings'],list) and len(candidate['readings'])==len(layout['chunks']),'Reference coverage differs')
+    records=[]
+    for r,ch in zip(candidate['readings'],layout['chunks']):
+        require(set(r)=={'spec','draft'} and r['spec']==ch['spec'],'Reference crop scope differs')
+        records.append({'spec':r['spec'],'agreed':norm(r['spec'],r['draft'])})
+    require(full_tie_consensus(records),'Reference has unresolved cross-system ties')
+
 class Runner:
     def __init__(self,p,root,provider_factory=None,*,preview_client=None,playback_probe=None,publisher=None):
         self.p=p;self.root=Path(root);self.provider_factory=provider_factory
@@ -73,18 +102,19 @@ class Runner:
                 # already supplied reference. The correction must itself be
                 # the source-bound independent reference artifact.
                 outer=json.loads(p.artifact(c['correction_sha']).read_text());candidate=json.loads(p.artifact(outer['artifact_sha']).read_text())
-                if candidate.get('format')=='ueben-independent-notation-reference-1':
-                    reference=outer['artifact_sha']
-                    # Validate actual independent reference schema/source and
-                    # scope before pinning it for all subsequent corrections.
-                    layout=polyphony_layout(p,j)
-                    require(candidate.get('source_sha')==layout['source_sha'] and candidate.get('layout_sha')==digest_reference(layout),'Reference scope differs')
-                    with tx(p.db):
-                        p.owned(j,s,c['token']);p.db.execute('INSERT INTO acquired_reference VALUES(?,?,?)',(j,reference,c['correction_sha']))
-                    c={**c,'correction_sha':None}
+                layout=polyphony_layout(p,j)
+                try:validate_reference_candidate(layout,candidate)
+                except (ValueError,TypeError,KeyError):
+                    # An incomplete independent reference remains repairable;
+                    # never pin an invalid first reference permanently.
+                    return hold(p,c,'Independent source-bound reference incomplete; review exact full score scope',reference_evidence(p,layout,draft,[outer['artifact_sha']]))
+                reference=outer['artifact_sha']
+                with tx(p.db):
+                    p.owned(j,s,c['token']);p.db.execute('INSERT INTO acquired_reference VALUES(?,?,?)',(j,reference,c['correction_sha']))
+                c={**c,'correction_sha':None}
             if reference is None:
-                layout=polyphony_layout(p,j);e=p.put_artifact(json.dumps(draft,sort_keys=True).encode())
-                return hold(p,c,'Independent source-bound reference required; agreement alone is insufficient',[e,*[x['crop_sha'] for x in layout['chunks'][:12]]])
+                layout=polyphony_layout(p,j)
+                return hold(p,c,'Independent source-bound reference required; agreement alone is insufficient',reference_evidence(p,layout,draft))
             return do_verify(p,c,reference)
         if s=='compile':return do_compile(p,c,self.root/'runtime'/'models',require_timing_review=True,**i)
         if s=='display':return do_display(p,c,**i)

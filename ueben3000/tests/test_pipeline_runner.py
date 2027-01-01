@@ -23,4 +23,16 @@ class RunnerTests(unittest.TestCase):
   p=self.p;j=self.f.job;before=p.stage(j,'compile');h=p.put_artifact(b'fixture input');set_stage_inputs(p,j,'compile',{'pron_sha':h})
   with self.assertRaisesRegex(ValueError,'already fixed'):set_stage_inputs(p,j,'compile',{'pron_sha':p.put_artifact(b'different fixture')})
   self.assertEqual(p.db.execute("SELECT COUNT(*) FROM adapter_inputs").fetchone()[0],1)
+ def test_full_source_reference_hold_can_replace_invalid_first_reference(self):
+  from pipeline_notation import do_transcribe
+  p=self.p;j=self.f.job;do_transcribe(p,self.f.claim,self.f.provider('journal',disagree=False));layout=dependency(p,j,'layout');draft=dependency(p,j,'transcribe');runner=Runner(p,self.f.root)
+  self.assertEqual(runner.run_one(['verify'])['state'],'held');row=p.pending_reviews()[0];e=json.loads(p.artifact(row['evidence_sha']).read_text())
+  self.assertIn(layout['source_sha'],e['artifacts']);self.assertIn(digest(layout),e['artifacts'])
+  ref={'format':'ueben-independent-notation-reference-1','source_sha':layout['source_sha'],'layout_sha':digest(layout),'method':'independent-visual-source-review','readings':[{'spec':d['spec'],'draft':d['agreed']} for d in draft['chunks']]}
+  invalid={**ref,'readings':ref['readings'][:1]}
+  def correct(row,reference):
+   a=p.put_artifact(encoded(reference));c=p.put_artifact(encoded({'format':'ueben-review-correction-1','issue_id':row['id'],'input_sha':row['input_sha'],'evidence_sha':row['evidence_sha'],'artifact_sha':a}));p.resolve(row['id'],c)
+  correct(row,invalid);self.assertEqual(runner.run_one(['verify'])['state'],'held');self.assertEqual(p.db.execute('SELECT COUNT(*) FROM acquired_reference').fetchone()[0],0)
+  row=p.pending_reviews()[0];correct(row,ref);self.assertEqual(runner.run_one(['verify'])['state'],'done')
+  self.assertEqual(p.db.execute('SELECT COUNT(*) FROM acquired_reference').fetchone()[0],1)
 if __name__=='__main__':unittest.main()
