@@ -40,7 +40,7 @@ jobs:
           digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
           [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}$ ]]
           echo "ref=$digest" >> "$GITHUB_OUTPUT"
-      - name: Complete source-reviewed written score and enter independent verification
+      - name: Validate independently reviewed complete score and enter compile preparation
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           STAGING_IMAGE: ${{ steps.image.outputs.ref }}
