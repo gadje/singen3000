@@ -6,7 +6,7 @@ must follow. No divisi is guessed using pitch ordering or harmony.
 """
 import tempfile,json
 from pathlib import Path
-from pipeline import require,digest
+from pipeline import require,digest,tx
 from pipeline_intake import encoded
 from pipeline_notation import dependency
 from gpt_score import musicxml_and_mapping,validate_manifest
@@ -80,9 +80,6 @@ def require_profile(p,job):
     return profile
 
 def _reviewed_pronunciations(p,claim,canonical,pron_sha):
-    if claim.get('correction_sha'):
-        c=json.loads(p.artifact(claim['correction_sha']).read_text())
-        require(c['format']=='ueben-review-correction-1','Invalid compile correction');pron_sha=c['artifact_sha']
     if pron_sha is None:return None,None
     d=json.loads(p.artifact(pron_sha).read_text())
     require(set(d)=={'format','source_sha','canonical_sha','profile_sha','method','pronunciations'} and
@@ -92,9 +89,41 @@ def _reviewed_pronunciations(p,claim,canonical,pron_sha):
             isinstance(d['pronunciations'],dict),'Pronunciation evidence does not bind canonical score and profile')
     return d['pronunciations'],pron_sha
 
+def _compile_inputs(p,claim,split_sha,pron_sha):
+    """Retain separately reviewed split and phoneme inputs across review wakes."""
+    j=claim['job']; p.db.execute('CREATE TABLE IF NOT EXISTS acquired_compile_inputs(job TEXT NOT NULL,kind TEXT NOT NULL,artifact_sha TEXT NOT NULL,correction_sha TEXT NOT NULL,PRIMARY KEY(job,kind))')
+    inputs={'split':split_sha,'pronunciation':pron_sha}
+    for r in p.db.execute('SELECT * FROM acquired_compile_inputs WHERE job=?',(j,)):
+        require(r['kind'] in inputs and inputs[r['kind']] in (None,r['artifact_sha']),'Conflicting retained compile evidence')
+        inputs[r['kind']]=r['artifact_sha']
+    h=claim.get('correction_sha')
+    if h:
+        c=json.loads(p.artifact(h).read_text());issue=p.db.execute('SELECT * FROM review_outbox WHERE id=?',(c['issue_id'],)).fetchone()
+        require(issue is not None and issue['job']==j and issue['stage']=='compile' and issue['status']=='resolved' and issue['correction_sha']==h,'Invalid exact compile correction')
+        a=c['artifact_sha'];v=json.loads(p.artifact(a).read_text())
+        kind={'ueben-verified-divisi-assignments-1':'split','ueben-reviewed-pronunciations-1':'pronunciation'}.get(v.get('format'))
+        require(kind is not None and inputs[kind] in (None,a),'Conflicting compile correction kind')
+        evidence=json.loads(p.artifact(issue['evidence_sha']).read_text())
+        expected='Explicit source-bound divided voice assignment needed' if kind=='split' else 'Source-bound pronunciation review needed; dictionary suggestions are not approval'
+        require(evidence['reason']==expected,'Compile correction does not match held review')
+        # Full source/profile, assignment and phoneme validation still happens
+        # at prepare_canonical/compile_review, never at the transport alone.
+        with tx(p.db):
+            p.owned(j,'compile',claim['token']);p.db.execute('INSERT OR IGNORE INTO acquired_compile_inputs VALUES(?,?,?,?)',(j,kind,a,h))
+        inputs[kind]=a
+    return inputs['split'],inputs['pronunciation']
+
 def do_compile(p,claim,models,*,split_sha=None,pron_sha=None):
     require(claim['stage']=='compile','Wrong compile claim');p.owned(claim['job'],'compile',claim['token'])
-    profile=require_profile(p,claim['job']);canonical=prepare_canonical(p,claim,split_sha)
+    profile=require_profile(p,claim['job']);split_sha,pron_sha=_compile_inputs(p,claim,split_sha,pron_sha)
+    layout=dependency(p,claim['job'],'layout');verified=dependency(p,claim['job'],'verify')
+    # Never attempt a pitch-order guess or mark an expected musical review as
+    # an infrastructure failure. Preserve exact source/verified chord heads.
+    divided=[c for c in verified['chunks'] if any(len(e['p'])>1 for b in c['agreed']['bars'] for l in b['lanes'] for e in l['events'])]
+    if divided and split_sha is None:
+        crops=[c['spec']['crop_sha256'] for c in divided[:98]]
+        return hold(p,claim,'Explicit source-bound divided voice assignment needed',[p.put_artifact(encoded(verified)),*crops])
+    canonical=prepare_canonical(p,claim,split_sha)
     rights=dependency(p,claim['job'],'rights');require(rights['source_sha']==canonical['source_sha'] and rights['private_render_permission'] is True,'Private render permission missing')
     source=p.artifact(canonical['source_sha']);xml=p.artifact(canonical['musicxml_sha']);mapping=json.loads(p.artifact(canonical['mapping_sha']).read_text())
     # Artifact paths have no suffix; use the exact MusicXML bytes in a private

@@ -18,7 +18,7 @@ class NotationPipeline(unittest.TestCase):
   if self._testMethodName!='test_fresh_page_proposal':do_layout_from_manifest(self.p,self.p.claim(stages=['layout']),scope)
   self.claim=self.p.claim(stages=['layout'] if self._testMethodName=='test_fresh_page_proposal' else ['transcribe']);self.p.set_budget(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m'),1_000_000,1_000_000);self.calls=[];self.sol_count={}
  def tearDown(self):self.p.close();self.temp.cleanup()
- def provider(self,name,disagree=True,fail_local=False):
+ def provider(self,name,disagree=True,fail_local=False,chordal=False):
   def mock(path,body):
    if path=='/input_tokens':return {'input_tokens':1000}
    spec=json.loads(body['input'][1]['content'][0]['text'].split('Inspect this exact source scope: ',1)[1]);model=body['model']
@@ -33,7 +33,7 @@ class NotationPipeline(unittest.TestCase):
      pitch={'S':'C5','A':'E4','T':'G4','B':'C3'}[lane]
      if disagree and model==SOL and num==1 and lane=='S' and self.sol_count[idx]==2:pitch='D5'
      if fail_local and model==ASTRA:pitch='D5' if self.sol_count[idx]==2 else pitch
-     lanes.append({'lane':lane,'events':[{'p':[pitch],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]})
+     lanes.append({'lane':lane,'events':[{'p':[pitch,'E5'] if chordal and lane=='S' else [pitch],'n':4,'d':1,'l':'la','sy':'single','ts':[],'te':[],'u':False}]})
     bars.append({'bar':b['bar'],'lanes':lanes})
    return response({'bars':bars,'issues':[]})
   p=OpenAIProvider(allow_remote=True,budget_usd=1,max_calls=20,max_output_tokens=1024,request=mock);p.bind_pipeline(self.p,self.claim);p.start_journal(self.root/name);return p
