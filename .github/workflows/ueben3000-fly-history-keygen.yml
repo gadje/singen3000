@@ -1,0 +1,65 @@
+name: Üben3000 private history bootstrap recipient
+on:
+  push:
+    branches: [ueben3000-renderer-migration]
+    paths: ['.github/workflows/ueben3000-fly-history-keygen.yml']
+permissions: {}
+concurrency:
+  group: ueben3000-fly-provision
+  cancel-in-progress: false
+jobs:
+  keygen:
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
+        with:
+          version: '0.5.42'
+      - name: Authenticate private Fly registry
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl auth docker
+      - name: Build code-only key generation overlay
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          ctx="$(mktemp -d)"
+          trap 'rm -rf "$ctx"' EXIT
+          cp ueben3000/{history_bootstrap.py,drive_intake.py,drive_preview.py,pipeline.py,review_client.py,review_exchange.py,fly_history_keygen.py} "$ctx/"
+          cat > "$ctx/Dockerfile" <<'DOCKER'
+          FROM registry.fly.io/ueben3000-renderer@sha256:ffedc6778bee7b590e1309d13118a8aa4be5c7b0922cb000479328ac36cdd23f
+          COPY *.py /app/
+          ENTRYPOINT ["python", "/app/fly_history_keygen.py"]
+          DOCKER
+          docker pull 'registry.fly.io/ueben3000-renderer@sha256:ffedc6778bee7b590e1309d13118a8aa4be5c7b0922cb000479328ac36cdd23f'
+          image="registry.fly.io/ueben3000-renderer:history-keygen-${GITHUB_SHA}"
+          docker build --tag "$image" "$ctx"
+          docker push "$image"
+          digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
+          [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}$ ]]
+          echo "ref=$digest" >> "$GITHUB_OUTPUT"
+      - name: Generate retained recipient key on existing encrypted staging volume
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          STAGING_IMAGE: ${{ steps.image.outputs.ref }}
+        working-directory: ueben3000
+        run: python3 fly_history_keygen_orchestrate.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: history-bootstrap-public-key-only
+          path: ${{ runner.temp }}/history-bootstrap-public.pem
+          retention-days: 7
+          if-no-files-found: error
+      - name: Remove runner file and registry credentials
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/history-bootstrap-public.pem"
+          docker logout registry.fly.io
