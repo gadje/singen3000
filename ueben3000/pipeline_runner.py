@@ -8,8 +8,9 @@ from pipeline_notation import do_layout,do_transcribe,do_verify,do_reuse_verifie
 from pipeline_compile import do_compile
 from pipeline_display import do_display
 from pipeline_native import do_render,do_audio_qa,do_package
+from preview_client import stage_player
 
-INPUTS={'layout':{'scope_sha'},'transcribe':{'existing_review_sha'},'verify':{'reference_sha'},'compile':{'split_sha','pron_sha'},'display':{'geometry_sha'}}
+INPUTS={'layout':{'scope_sha'},'transcribe':{'existing_review_sha'},'verify':{'reference_sha'},'compile':{'split_sha','pron_sha'},'display':{'geometry_sha'},'publish':{'target_sha'}}
 def set_stage_inputs(p,job,stage,values):
     require(stage in INPUTS and set(values)<=INPUTS[stage],'Unexpected adapter input')
     for h in values.values():p.artifact(h)
@@ -43,8 +44,9 @@ def heartbeat(p,claim,lease=180,interval=30):
     require(not errors,'Stage heartbeat failed; reconcile before retry')
 
 class Runner:
-    def __init__(self,p,root,provider_factory=None):
+    def __init__(self,p,root,provider_factory=None,*,preview_client=None,playback_probe=None,publisher=None):
         self.p=p;self.root=Path(root);self.provider_factory=provider_factory
+        self.preview_client=preview_client;self.playback_probe=playback_probe;self.publisher=publisher
     def dispatch(self,c):
         p=self.p;j=c['job'];s=c['stage'];i=get_inputs(p,j,s)
         if s=='source':return do_source(p,c)
@@ -89,9 +91,18 @@ class Runner:
         if s=='render':return do_render(p,c,self.root)
         if s=='audio_qa':return do_audio_qa(p,c,self.root)
         if s=='package':return do_package(p,c,self.root)
+        if s=='stage_player':return stage_player(p,c,self.preview_client,self.playback_probe)
+        if s=='publish':
+            if not i.get('target_sha'):
+                a=dependency(p,j,'stage_player');h=p.put_artifact(json.dumps(a,sort_keys=True).encode())
+                return hold(p,c,'Private publication destination not yet configured',[h])
+            return self.publisher.publish(p,c,json.loads(p.artifact(i['target_sha']).read_text()))
+        if s=='live_verify':return self.publisher.live_verify(p,c)
         raise ValueError('Adapter is not enabled')
     def run_one(self,stages=None):
         p=self.p;allowed={'source','rights','layout','transcribe','verify','compile','display','render','audio_qa','package'}
+        if self.preview_client is not None and self.playback_probe is not None:allowed.add('stage_player')
+        if self.publisher is not None:allowed.update(('publish','live_verify'))
         p.expire()
         c=p.claim(stages=allowed if stages is None else allowed&set(stages),lease_seconds=180,scheduled=True)
         if c is None:return None
@@ -113,3 +124,16 @@ class Runner:
         # complete candidate only; absence/failure still needs explicit repair.
         c={'job':job,'stage':'render','token':r['token'],'input_sha':r['input_sha']}
         return do_render(self.p,c,self.root,reconciled=True)
+
+    def reconcile_publication(self,job,stage):
+        require(stage in ('stage_player','publish','live_verify'),'Unexpected external stage')
+        r=self.p.stage(job,stage);require(r['state']=='reconcile','No interrupted stage')
+        c={'job':job,'stage':stage,'token':r['token'],'input_sha':r['input_sha']}
+        if stage=='stage_player':
+            require(self.preview_client is not None and self.playback_probe is not None,'Preview not enabled')
+            return stage_player(self.p,c,self.preview_client,self.playback_probe,reconciled=True)
+        require(self.publisher is not None,'Publication not enabled')
+        if stage=='publish':
+            i=get_inputs(self.p,job,stage)
+            return self.publisher.publish(self.p,c,json.loads(self.p.artifact(i['target_sha']).read_text()),reconciled=True)
+        return self.publisher.live_verify(self.p,c,reconciled=True)

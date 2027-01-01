@@ -30,7 +30,7 @@ def origin(value,local=False):
         if u.scheme!='http' or u.hostname!='127.0.0.1' or not u.port:raise ValueError('Local test requires loopback only')
     elif u.scheme!='https':raise ValueError('HTTPS required')
     return u.scheme+'://'+u.netloc
-def submit(directory,site,secret,key,local=False):
+def submit(directory,site,secret,key,local=False,*,platform_token=None):
     raw,r=checked(directory)
     if not HEX.fullmatch(secret) or not HEX.fullmatch(key):raise ValueError('Expected dedicated service and exact score-job capabilities')
     if not local and origin(site)!=origin(os.environ.get('UEBEN_PUBLISH_ORIGIN','')):raise ValueError('Only configured origin is authorized')
@@ -42,7 +42,7 @@ def submit(directory,site,secret,key,local=False):
         # Optional Sites dispatch service access for an owner-private stage.
         # It is scoped to the exact configured HTTPS origin and is never sent
         # on local tests, redirects or to any other origin.
-        bypass=os.environ.get('UEBEN_SITES_BYPASS_TOKEN','')
+        bypass=platform_token if platform_token is not None else os.environ.get('UEBEN_SITES_BYPASS_TOKEN','')
         if bypass and not local:headers['OAI-Sites-Authorization']='Bearer '+bypass
         if not read:headers['Content-Type']=content_type
         req=urllib.request.Request(url,data=body,headers=headers,method='GET' if read else 'POST')

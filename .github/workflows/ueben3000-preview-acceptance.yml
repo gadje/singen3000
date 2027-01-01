@@ -1,0 +1,44 @@
+name: Üben3000 isolated player acceptance
+on:
+  push:
+    branches: [ueben3000-renderer-migration]
+    paths: ['.github/workflows/ueben3000-preview-acceptance.yml']
+permissions: {}
+concurrency:
+  group: ueben3000-preview-acceptance
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Install isolated test dependencies
+        working-directory: ueben3000
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ $(node -p 'Number(process.versions.node.split(".")[0])') -lt 22 ]]; then
+            source "$NVM_DIR/nvm.sh"
+            nvm use 22
+            dirname "$(command -v node)" >> "$GITHUB_PATH"
+          fi
+          python3 -m venv "$RUNNER_TEMP/preview-venv"
+          "$RUNNER_TEMP/preview-venv/bin/pip" install numpy==2.3.5 scipy==1.17.0 PyYAML==6.0.3 Pillow==13.0.0 reportlab==4.4.10 playwright==1.62.0 cryptography==50.0.0
+          "$RUNNER_TEMP/preview-venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends poppler-utils ffmpeg
+          cd site-integration
+          npm ci --no-audit --no-fund
+          node tests/build-preview-script.mjs
+      - name: Full original technical fixture to private browser and publication readback
+        env:
+          UEBEN_BROWSER_TEST: '1'
+          PYTHONPATH: '.:tests'
+        working-directory: ueben3000
+        run: |
+          "$RUNNER_TEMP/preview-venv/bin/python" -m unittest tests/test_pipeline_preview.py
