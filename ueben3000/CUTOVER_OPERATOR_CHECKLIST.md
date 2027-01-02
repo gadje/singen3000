@@ -16,6 +16,7 @@ currently published website or render schedule.
 | Private review | Isolated actual HTTP encrypted review and owner-signed immutable recovery; original evidence never replaced, old authorization history retained, exact key-loss renewal/retry. Real owner recovery key custody/pinning still required. |
 | Practice room | Generic local Pages preview and real two-origin Chromium protected library/full rehearsal player tests pass, including mobile viewport, play/loop, password visibility, role-based upload, lock and expiry. Synthetic fixtures only; no real backend activated. |
 | Member-visible publication | Isolated D1/R2 independently approved stable member slot, interrupted approval transaction, previous player retained, exact receipt and immutable assets, post-approval private MP3 readback, rollback or safety suspension. No live route or member slot enabled. |
+| Isolated hosted HTTPS | Separate temporary Cloudflare-backed synthetic fixture verified exact `https://singen3000.com` CORS, distinct password/listen/upload/worker roles, exact stem hash readback, duplicate upload and durable receipt/ack. An attempted `CF-Connecting-IP` spoof was rejected; `X-Forwarded-For` can be spoofed, so must not be trusted. Actual hosted stable-member approval, prior player while new candidate staged, exact rollback/withdrawal, and owner-signed two-version encrypted recovery passed using ephemeral fixture keys. Fixture disabled and restored to private afterwards; this is not production authority or an active custom-domain browser test. |
 | Whisper/Shout | Chosen unshifted whisper in native exact-duration synthetic bridge. Quiet phoneme onset/intelligibility still needs independent validation; shout unapproved, typed source events held without audio. Ordinary singing profile unchanged. |
 
 ## Dependency path and real decisions
@@ -35,9 +36,11 @@ receipts into the real cutover checklist or use placeholders as approvals.
    with relative links and assets. Establish the exact protected backend
    origin and current access configuration, leaving the existing protected
    Site and library unchanged. Privately verify domain ownership, DNS/mail
-   consequences and HTTPS before a separately approved reconnection. Independently test the
-   actual hosted platform's trusted ingress identity, CORS/preflight, direct
-   member endpoint and access isolation. Never send a platform dispatch token,
+   consequences and HTTPS before a separately approved reconnection. The temporary hosted synthetic test has verified the platform transport,
+   exact CORS/preflight and role isolation from an external client. Recheck
+   the actual deployment's trusted ingress identity and origin configuration;
+   the custom domain remains disconnected, so actual browser acceptance there
+   awaits real hosting setup. Never send a platform dispatch token,
    shared decryption key or machine role to a public Pages client.
 2. **Real private service scopes and recovery.** Inventory existing configured
    secret *names*, never expose values. Preserve the existing stable Drive
