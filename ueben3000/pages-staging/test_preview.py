@@ -12,12 +12,17 @@ class Pages(unittest.TestCase):
    self.assertNotIn('type="password"',(out/'library/index.html').read_text())
  @unittest.skipUnless(os.environ.get('UEBEN_PAGES_BROWSER_TEST')=='1','Browser acceptance runs in isolated Chromium CI')
  def test_generic_subpath_preview(self):
+  self._verify_practice_path('singen3000/practiceroom')
+ @unittest.skipUnless(os.environ.get('UEBEN_PAGES_BROWSER_TEST')=='1','Browser acceptance runs in isolated Chromium CI')
+ def test_custom_domain_preview(self):
+  self._verify_practice_path('practiceroom')
+ def _verify_practice_path(self,relative_path):
   with tempfile.TemporaryDirectory() as d:
-   root=Path(d);site=root/'singen3000'/'practiceroom';site.parent.mkdir()
+   root=Path(d);site=root/relative_path;site.parent.mkdir(exist_ok=True)
    subprocess.run(['node',str(ROOT/'build_preview.mjs'),str(site)],check=True)
    self.assertEqual(len(list(site.rglob('*.html'))),5)
    handler=functools.partial(http.server.SimpleHTTPRequestHandler,directory=d);server=http.server.ThreadingHTTPServer(('127.0.0.1',0),handler);t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
-   base=f'http://127.0.0.1:{server.server_port}/singen3000/practiceroom/'
+   base=f'http://127.0.0.1:{server.server_port}/{relative_path}/'
    try:
     from playwright.sync_api import sync_playwright,expect
     with sync_playwright() as pw:
