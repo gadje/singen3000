@@ -12,7 +12,7 @@ class HostedCandidate(unittest.TestCase):
    self.assertEqual(len(list(out.rglob('*.html'))),6)
    page=(out/'library/index.html').read_text()
    self.assertIn('data-api-origin="'+BACK+'"',page);self.assertIn('data-frontend-origin="'+FRONT+'"',page)
-   self.assertIn('id="login" hidden',page);self.assertNotIn('data-local-fixture',page);self.assertIn('connect-src '+BACK,page);self.assertIn('Choir password',page)
+   self.assertIn('id="login" hidden',page);self.assertNotIn('data-local-fixture',page);self.assertIn('connect-src '+BACK,page);self.assertIn('Choir password',page);self.assertIn('id="legacy-library" href="'+BACK+'/library"',page)
    for f in out.rglob('*'):
     if not f.is_file():continue
     self.assertIn(f.suffix,('.html','.mjs'))
@@ -20,8 +20,15 @@ class HostedCandidate(unittest.TestCase):
     self.assertNotIn('singen-access-v1',txt);self.assertNotIn('CHOIR_UNWRAP',txt);self.assertNotIn('Local technical fixture only',txt);self.assertNotRegex(txt,r'data:audio/mpeg;base64,[A-Za-z0-9+/=]{40,}')
    for f in ['index.html','harmony/index.html','rhythm/index.html','melody/index.html']:
     self.assertNotIn('Local preview · generic', (out/f).read_text())
+   for slug in ['harmony','rhythm','melody']:
+    page=(out/slug/'index.html').read_text();self.assertIn(BACK+'/'+slug,page);self.assertNotIn('sing-engine',page)
    script=(out/'library/protected_library.mjs').read_text()
    self.assertIn('location.origin!==setup.frontendOrigin',script);self.assertIn("location.protocol!=='https:'",script);self.assertIn("setup.localFixture==='1'",script)
+ def test_public_generic_exercises_require_explicit_build_option(self):
+  with tempfile.TemporaryDirectory() as d:
+   out=Path(d)/'room';subprocess.run(['node',str(ROOT/'build_practiceroom_candidate.mjs'),str(out),FRONT,BACK,'--public-exercises'],check=True)
+   self.assertNotIn('id="protected-exercise"',(out/'harmony/index.html').read_text())
+   self.assertIn('id="legacy-library"',(out/'library/index.html').read_text())
  def test_invalid_destinations_never_build(self):
   with tempfile.TemporaryDirectory() as d:
    for i,(front,backend) in enumerate([(FRONT,FRONT),(FRONT,'http://127.0.0.1:8080'),('https://example.com',BACK),(FRONT,'https://backend.invalid'),(FRONT+'/',BACK),(FRONT,BACK+'/v1')]):

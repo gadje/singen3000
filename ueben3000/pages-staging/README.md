@@ -106,3 +106,5 @@ cookies or saved token. The generic exercises are static and would be
 publicly accessible if released; confirm their intended audience before
 any actual Pages change. No DNS, Pages settings, existing player or
 site deployment is made by this build.
+
+The hosted candidate defaults to protected-exercise links to the original rehearsal service and, only after successful member unlock, a link to the existing protected recording library. This preserves current access while exact editions/approved packages are migrated. Generic exercise code can be emitted as public static routes only with the explicit `--public-exercises` build option after owner audience approval. No actual publication is made by either build.
