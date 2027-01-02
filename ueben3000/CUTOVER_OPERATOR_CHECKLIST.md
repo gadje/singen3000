@@ -97,6 +97,10 @@ receipts into the real cutover checklist or use placeholders as approvals.
    member visibility is changed. Legal text/Impressum redesign is separate and needs current owner
    approval before public changes.
 
+## Inactive actual backend preflight (2027-01-02)
+
+Owner approved installing read-only preflight and the normal one-time re-unlock after resealing. The actual existing rehearsal service now has the inactive preflight version deployed. Its legacy gate, choir access and upload endpoints remain unchanged; ordinary access still requires the choir password. All original music source assets were byte-for-byte unchanged, and the original site route tests passed. The new member and publication routes remain unmounted. Eleven additive tables and three indexes were verified with actual read-only schema preflight; role credentials are distinct. Actual external ingress rejects direct CF-Connecting-IP spoofing, while XFF and attempted identity headers did not alter the edge identity. The real backend R2 player inventory is empty: current repertoire is sealed static legacy material, which must be preserved until exact authorized migration to member slots is verified. The private recovery Site is separately prepared with the actual owner public key pin and an additive review-recovery table, still inactive. Actual cutover consent, rights, complete legacy visibility, deployment-bound ingress receipt and scheduler activation remain separate.
+
 Actual deployment depends on the real identity/role/rights decisions above.
 Do not start a new real paid trial or scheduler merely to demonstrate the
 synthetic fixture again.

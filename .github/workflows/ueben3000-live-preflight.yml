@@ -1,0 +1,28 @@
+name: Üben3000 real inactive service preflight
+on:
+  push:
+    branches: [ueben3000-renderer-migration]
+    paths: ['.github/workflows/ueben3000-live-preflight.yml']
+permissions: {}
+concurrency:
+  group: ueben3000-live-preflight
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with: {persist-credentials: false}
+      - name: Test exact read-only route contract locally
+        working-directory: ueben3000
+        env: {PYTHONPATH: '.:tests'}
+        run: python3 -m unittest -v tests/test_hosted_preflight.py
+      - name: Verify configured inactive service scope, no scores or paid work
+        working-directory: ueben3000
+        env:
+          UEBEN_STAGE_SERVICES: ${{ secrets.UEBEN_STAGE_SERVICES }}
+          UEBEN_HOSTED_MEMBER_SERVICES: ${{ secrets.UEBEN_HOSTED_MEMBER_SERVICES }}
+        run: python3 hosted_service_preflight.py
