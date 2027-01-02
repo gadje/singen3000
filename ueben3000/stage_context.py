@@ -10,7 +10,7 @@ pipeline_native.py pipeline_pcm.py held_context_repair.py preview_client.py prev
 review_client.py review_exchange.py history_bootstrap.py drive_intake.py drive_preview.py
 drive_source.py drive_identity.py drive_authorized_inventory.py fly_drive_authorized_probe.py drive-requirements.txt gpt_score.py gpt_notation.py gpt_checkpoint.py gpt_provider.py
 gpt_layout.py gpt_real_benchmark.py gpt_real_resume.py localized_review.py
-worker.py smoke_job.py job_format.py render_job.py native_render.py native_repair.py repair_job.py repair_d3.py
+worker.py smoke_job.py job_format.py render_job.py native_render.py native_repair.py repair_job.py repair_d3.py native_context_repair.py context_repair_job.py
 score_xml.py score_prepare.py package_player.py package_split.py publish_split.py
 validate_player.mjs validate_split.mjs
 runtime/runtime-manifest.json runtime/preferences.json runtime/synthesis-quality.json

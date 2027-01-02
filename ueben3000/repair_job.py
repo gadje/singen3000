@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import sys
 
-def main(runtime,input_path,source,output,*,context_only=False):
+def main(runtime,input_path,source,output):
     if not __debug__:raise RuntimeError('Assertions required')
     os.umask(0o077)
     sys.path[:0]=[str(runtime),str(Path(__file__).resolve().parent)]
@@ -47,7 +47,7 @@ def main(runtime,input_path,source,output,*,context_only=False):
         if before:
             model=D3(voice)
             if (model.v.sr,model.v.hop)!=(job['sample_rate'],job['hop_size']):raise ValueError('Model timeline mismatch')
-            y,after,repairs=repair_part(stem,part,voice,model,pr,rest_envelope,context_only=context_only)
+            y,after,repairs=repair_part(stem,part,voice,model,pr,rest_envelope)
             del model;gc.collect()
         else:y,after,repairs=stem,before,[]
         if repairs:
@@ -72,5 +72,5 @@ def main(runtime,input_path,source,output,*,context_only=False):
     print(f'TARGETED_REPAIR_COMPLETE: {initial} -> {remaining} flags; {accepted} patches',flush=True)
 
 if __name__=='__main__':
-    if len(sys.argv) not in (5,6) or len(sys.argv)==6 and sys.argv[5]!='--native-context-only':raise SystemExit('usage: repair_job.py RUNTIME INPUT_JSON SOURCE_OUTPUT NEW_OUTPUT [--native-context-only]')
-    main(*(Path(x).resolve() for x in sys.argv[1:5]),context_only=len(sys.argv)==6)
+    if len(sys.argv)!=5:raise SystemExit('usage: repair_job.py RUNTIME INPUT_JSON SOURCE_OUTPUT NEW_OUTPUT')
+    main(*(Path(x).resolve() for x in sys.argv[1:]))

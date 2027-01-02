@@ -40,7 +40,7 @@ jobs:
           digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
           [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}$ ]]
           echo "ref=$digest" >> "$GITHUB_OUTPUT"
-      - name: Try one exact native context repair at the three held notes
+      - name: Try separate context adapter without modifying approved native profile
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           STAGING_IMAGE: ${{ steps.image.outputs.ref }}

@@ -91,7 +91,7 @@ def splice(y,a,b,z,fade):
     result=y.copy();result[a:b]=y[a:b]*(1-w)+z*w
     return quantize(result)
 
-def repair_part(stem,part,voice,model,pr,rest_envelope,max_transition_attempts=12,*,context_only=False):
+def repair_part(stem,part,voice,model,pr,rest_envelope,max_transition_attempts=12):
     """Use complete reviewed syllable contexts and keep only strict improvements.
 
     All returned flags are recomputed from PCM, not inferred from the number of
@@ -124,35 +124,6 @@ def repair_part(stem,part,voice,model,pr,rest_envelope,max_transition_attempts=1
             y=candidate;bad=new
             return True
         return False
-
-    if context_only:
-        # One distinct family of candidates, not a replay of consonant caps.
-        # A complete existing syllable can have a pitch failure even with no
-        # neighboring consonant. Re-synthesise exact phonemes with bounded
-        # alternative phrase context, retaining native prediction and dynamics.
-        env=rest_envelope(len(y),all_notes,SR);attempts=0
-        for ix in sorted(ids(bad)):
-            if ix not in ids(bad):continue
-            target=mapping[ix];group=next(g for g in groups if any(s is target for s in g));gidx=next(i for i,s in enumerate(group) if s is target)
-            seen=set();nt=notes[ix];left=nt['start_frame']*HOP;right=nt['end_frame']*HOP
-            for before,after in [(1,1),(2,2),(0,0),(3,1),(1,3)]:
-                lo=max(0,gidx-before);hi=min(len(group),gidx+after+1);ctx=group[lo:hi]
-                if (lo,hi) in seen or ctx[-1]['end']-ctx[0]['start']>35:continue
-                if attempts>=max_transition_attempts:break
-                seen.add((lo,hi));attempts+=1
-                try:
-                    audio,x,q=checked_audio(model,ctx,phones,expected)
-                    if not x<=left<right<=x+len(audio):continue
-                    z=audio[left-x:right-x].copy()*pr['gain']*env[left:right]
-                    z=dynamics(left,right,z)
-                    # No changes outside the original target note, no time or
-                    # pitch manipulation, no gain boost, no phone replacement.
-                    candidate=splice(y,left,right,z,round(.025*SR))
-                    if accept(candidate,{ix},'native-context-window',[q],{'context_syllables':[lo,hi],'patch_frames':[nt['start_frame'],nt['end_frame']]}):break
-                except (ValueError,AssertionError):continue
-            if attempts>=max_transition_attempts:break
-        if not ids(bad)<=initial:raise AssertionError('Repair introduced a new flag')
-        return y,bad,report
 
     # Whole documented isolated /m/ syllables only. Never substitute arbitrary
     # consonants or lyric vowels. Validate mixed contexts using original score.

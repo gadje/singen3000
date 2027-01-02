@@ -211,7 +211,7 @@ def repair(root,db,ident,*,context_only=False):
         with tempfile.TemporaryDirectory(prefix='.repair-',dir=root/'outputs') as staging:
             stage=Path(staging);payload=stage/'input.json';payload.write_bytes(row['payload']);output=stage/'audio';output.mkdir()
             with exclusive(runtime/'queue.lock') as lock,(logdir/(attempt+'.log')).open('w') as stream:
-                subprocess.run([sys.executable,'-I',str(ROOT/'repair_job.py'),str(runtime),str(payload),str(source),str(output),*(['--native-context-only'] if context_only else [])],
+                subprocess.run([sys.executable,'-I',str(ROOT/('context_repair_job.py' if context_only else 'repair_job.py')),str(runtime),str(payload),str(source),str(output)],
                   check=True,timeout=3000,stdout=stream,stderr=subprocess.STDOUT,pass_fds=(lock.fileno(),owner.fileno()))
             candidate=check_output(output,job,ident,allow_review_flags=True)
             after=0
