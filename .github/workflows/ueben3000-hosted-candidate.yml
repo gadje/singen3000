@@ -42,4 +42,5 @@ jobs:
       - name: Exact frontend origin browser lock (network intercepted)
         working-directory: ueben3000/pages-staging
         env: {UEBEN_PAGES_BROWSER_TEST: '1'}
-        run: "$RUNNER_TEMP/browser-venv/bin/python" -m unittest -v test_hosted_candidate.HostedCandidate.test_browser_host_lock_before_credentials test_preview.Pages.test_custom_domain_preview
+        run: |
+          "$RUNNER_TEMP/browser-venv/bin/python" -m unittest -v test_hosted_candidate.HostedCandidate.test_browser_host_lock_before_credentials test_preview.Pages.test_custom_domain_preview
