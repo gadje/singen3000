@@ -46,12 +46,14 @@ receipts into the real cutover checklist or use placeholders as approvals.
    secret *names*, never expose values. Preserve the existing stable Drive
    folder/ownership mapping and stage roles. Additional production roles
    (where not already configured) are separate stable upload-intake,
-   member-approval, member rate-limit key and owner recovery public-key pin;
+   member-approval, exact scoped machine readback, member rate-limit key and private owner recovery public-key pin;
    do not store source files, mutable queue IDs or lists in secrets. Set the
    exact backend/frontend origins and trust boundary in configuration. The owner generated an encrypted Ed25519 recovery private key locally and supplied
    only the public key. Its fingerprint has been verified and staged; no private key in Git, chat, static frontend or worker
    metadata. Provision actual roles only after confirmed platform/owner
-   scope. Keep all new routes disabled until isolated hosted authorization
+   scope. Use read-only preflight with separate member-service and owner-private
+   recovery scope; the scoped machine readback role never needs a choir password.
+   Keep all new routes disabled until isolated hosted authorization
    and package/readback tests pass.
 3. **Rights and cost policy.** Establish exact-source independently evidenced
    private render, remote processing and distribution scopes. Do not infer
@@ -89,7 +91,10 @@ receipts into the real cutover checklist or use placeholders as approvals.
    If a scheduler transition fails, stop the new scheduler, reconcile exact
    effects and only restore the old scheduler after exclusive ownership is
    proven. Keep existing website/players intact until the new path verifiably
-   works. Legal text/Impressum redesign is separate and needs current owner
+   works. Before activation, preflight aggregate inventory must reconcile every
+   existing split entry to an exact approved member slot or keep the legacy
+   access path intact; the separately scoped canonical readback must pass before
+   member visibility is changed. Legal text/Impressum redesign is separate and needs current owner
    approval before public changes.
 
 Actual deployment depends on the real identity/role/rights decisions above.

@@ -105,8 +105,8 @@ and `hosted-policy.js`; the original gate delegates only the exact new API
 route set, leaving legacy protected routes alone. No deployment command is
 provided. Default, malformed or partially configured mode denies new routes.
 Hosted mode requires exact HTTPS page/API origins, dedicated separate secrets,
-the actual owner recovery public-key pin and deployment scope, stable member
-slot mode, and an independently locked real cutover receipt configured only by
+stable member slot mode, exact deployment scope, and an independently locked
+real cutover receipt configured only by
 the authorized operator. A placeholder receipt is not production permission.
 The Cloudflare adapter prefers runtime-provided `request.cf.colo` and sanitized
 `CF-Connecting-IP` for the rate-limit identity. The actual Sites dispatch
@@ -118,9 +118,9 @@ browser-supplied forwarding or identity header is never a substitute. Without
 trusted runtime metadata or that verified deployment-scoped pin, login fails
 closed. The revised adapter passed actual external HTTPS login, CORS, role
 and revocation checks in the separate synthetic fixture; the real deployment
-must independently recheck the platform property and spoof rejection. Hosted review-recovery has a distinct
-machine-only role and origin check; ordinary rendering does not require the
-owner signing key. Existing stage roles and legacy routes remain unchanged.
+must independently recheck the platform property and spoof rejection. Hosted review recovery is a distinct owner-private Site route and deployment
+scope, not part of the public member backend or its secret bundle. Ordinary
+rendering does not require the owner signing key. Existing stage roles and legacy routes remain unchanged.
 
 `tests/hosted-routes.integration.mjs` uses Miniflare D1/R2 and technical
 placeholders (no real network or activation) to prove exact-origin denial,
@@ -130,3 +130,40 @@ Existing local member/review/visibility regression tests still pass. The
 previous independent temporary HTTPS fixture used the exact local synthetic
 routes and verified real external transport; this code-only hosted adapter
 must still be checked in the actual deployment environment.
+
+
+## Real configuration preflight (inactive) and scoped readback
+
+The proposed real member backend has a dedicated readback machine role. It
+can mint a two-minute listen capability only after an exact source/package/
+member-proof has become the approved stable slot. The scope is bound
+atomically to the hashed session, and catalogue, upload, any other source,
+changed proof or changed package are denied. A worker never receives a choir
+password or general member token. Separate member approval and readback
+roles are required. The Python client uses independently locked real cutover
+receipts and an exact stable per-backend credential bundle (no mutable source
+IDs, no key values in Git); test fixtures cannot authorize real use.
+
+`worker-hosted-preflight` and `worker-recovery-preflight` are dedicated,
+read-only, machine-authenticated routes enabled independently of activation.
+They report only aggregate role/schema/deployment/ingress readiness and verify
+the actual owner public key fingerprint in the private recovery environment.
+They never read score payloads, mutate schema or open member access. A
+deployment-specific ingress test must verify exact HTTPS transport and
+spoof rejection before activating the hosted mode. Use
+`node build_hosted_schema.mjs NEW_DIRECTORY member|private-review` for
+a code-only additive schema candidate, compare against the real Site's
+migration history, and apply only through approved deployment. The old
+library remains unchanged until new package readback and owner cutover.
+
+The hosted legacy reader also follows the approved stable member slot once
+activated: the old approved version remains available while a new canonical
+publication is verified using the dedicated machine-only publication readback.
+No first unapproved split item can appear through the legacy reader; the
+preflight inventory returns only split/approved/legacy counts and must be
+reconciled before enabling it, so existing recordings are not accidentally
+hidden. Old legacy non-split content remains in its existing authorized route
+until exact-edition conversion and rights evidence are verified. The hosted
+legacy upload route produces the same durable upload receipt, and direct old
+player write is disabled once hosted mode is active. Canonical and member
+readback are distinct; neither uses choir passwords in the worker.

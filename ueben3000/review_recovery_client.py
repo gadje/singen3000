@@ -4,15 +4,19 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from pipeline import require,ishash
 from review_client import NoRedirect
+from hosted_services import verified_recovery
 from review_exchange import MAX,encode,decrypt,verify_evidence
 from review_recovery import sha,fingerprint,verify_authorization,MAX_VERSION
 
 class RecoveryRelay:
-    def __init__(self,origin,token,*,local_test=False):
+    def __init__(self,origin,token,*,local_test=False,hosted_scope=None):
         u=urllib.parse.urlsplit(origin)
-        require(local_test is True and u.scheme=='http' and u.hostname in ('localhost','127.0.0.1') and
-                bool(u.port) and not u.username and not u.password and not u.query and not u.fragment and u.path in ('','/') and ishash(token),
-                'Recovery client requires explicit isolated fixture origin and role')
+        if local_test is True:
+            require(hosted_scope is None and u.scheme=='http' and u.hostname in ('localhost','127.0.0.1') and
+                    bool(u.port) and not u.username and not u.password and not u.query and not u.fragment and u.path in ('','/') and ishash(token),
+                    'Recovery client requires explicit isolated fixture origin and role')
+            self.hosted_scope=None
+        else:self.hosted_scope=verified_recovery(hosted_scope,origin,token)
         self.base=origin.rstrip('/')+'/review-recovery';self.token=token
         self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
     def request(self,action,id,version=None,*,auth=None,raw=None):
@@ -21,7 +25,9 @@ class RecoveryRelay:
         require((action=='offer')==(raw is not None and auth is not None),'Invalid offer body')
         url=self.base+'?'+urllib.parse.urlencode({'action':action,'id':id,**({'version':version} if version is not None else {})})
         headers={'Authorization':'Bearer '+self.token,'Accept':'application/json','User-Agent':'Ueben3000ReviewRecovery/1.0'}
+        if self.hosted_scope:headers['OAI-Sites-Authorization']='Bearer '+self.hosted_scope.platform_token
         if action=='offer':
+            if self.hosted_scope:verify_authorization(auth,self.hosted_scope.owner_public_pem,self.hosted_scope.owner_sha,self.hosted_scope.deployment_sha,allow_expired=True)
             require(isinstance(raw,bytes) and 0<len(raw)<=MAX,'Invalid encrypted recovery size')
             headers.update({'Content-Type':'application/json','X-Review-SHA256':sha(raw),'X-Recovery-Authorization':base64.b64encode(encode(auth)).decode()})
         try:
@@ -42,6 +48,8 @@ class RecoveryRelay:
 
 def receive(relay,review_id,replacement_private_pem,owner_public_pem,owner_sha,deployment,*,at=None):
     """Decrypt only the current independently authorized reissue; read-only."""
+    scope=getattr(relay,'hosted_scope',None)
+    if scope:require(scope.owner_public_pem==owner_public_pem and scope.owner_sha==owner_sha and scope.deployment_sha==deployment,'Private recovery owner/deployment differs')
     receipt=relay.request('latest',review_id)
     require(isinstance(receipt,dict) and set(receipt)=={'id','version','authorization_sha','envelope_sha','original_envelope_sha','recipient_sha','previous_sha'} and receipt['id']==review_id,'No current recovery receipt')
     raw,h,auth=relay.request('evidence',review_id,receipt['version'])

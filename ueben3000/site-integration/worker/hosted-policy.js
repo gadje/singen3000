@@ -9,10 +9,10 @@ export function httpsOrigin(value){
 }
 export function hostedPolicy(request,env){
  const front=httpsOrigin(env.UEBEN_MEMBER_FRONTEND_ORIGIN),back=httpsOrigin(env.UEBEN_MEMBER_API_ORIGIN);
- if(!front||!back||front===back||env.UEBEN_HOSTED_ROUTES_ENABLED!=='1'||env.UEBEN_HOSTED_PLATFORM!=='cloudflare-sites'||env.UEBEN_MEMBER_API_MODE!=='hosted'||env.UEBEN_MEMBER_STABLE_SLOT!=='1'||env.UEBEN_MEMBER_VISIBILITY_MODE!=='hosted'||env.UEBEN_REVISION_ENABLED!=='1'||env.UEBEN_RECOVERY_MODE!=='hosted')return null;
- const pins=[env.UEBEN_HOSTED_DEPLOYMENT_SHA,env.UEBEN_HOSTED_CUTOVER_SHA,env.UEBEN_RECOVERY_OWNER_SHA];
- if(!pins.every(x=>typeof x==='string'&&HEX.test(x)&&!/^0+$/.test(x))||new Set(pins).size!==pins.length||env.UEBEN_RECOVERY_DEPLOYMENT_SHA!==pins[0]||typeof env.UEBEN_RECOVERY_OWNER_SPKI!=='string'||!env.UEBEN_RECOVERY_OWNER_SPKI)return null;
- const roles=[env.UEBEN_MEMBER_RATE_KEY,env.UEBEN_UPLOAD_INTAKE_SECRET,env.UEBEN_MEMBER_APPROVAL_SECRET,env.UEBEN_REVIEW_WORKER_SECRET,env.UEBEN_REVIEW_DOT_SECRET];
+ if(!front||!back||front===back||env.UEBEN_HOSTED_ROUTES_ENABLED!=='1'||env.UEBEN_HOSTED_PLATFORM!=='cloudflare-sites'||env.UEBEN_MEMBER_API_MODE!=='hosted'||env.UEBEN_MEMBER_STABLE_SLOT!=='1'||env.UEBEN_MEMBER_VISIBILITY_MODE!=='hosted'||env.UEBEN_REVISION_ENABLED!=='1')return null;
+ const pins=[env.UEBEN_HOSTED_DEPLOYMENT_SHA,env.UEBEN_HOSTED_CUTOVER_SHA];
+ if(!pins.every(x=>typeof x==='string'&&HEX.test(x)&&!/^0+$/.test(x))||new Set(pins).size!==pins.length)return null;
+ const roles=[env.UEBEN_MEMBER_RATE_KEY,env.UEBEN_UPLOAD_INTAKE_SECRET,env.UEBEN_MEMBER_APPROVAL_SECRET,env.UEBEN_MEMBER_READBACK_SECRET,env.UEBEN_PUBLISH_SECRET,env.UEBEN_REVISION_SECRET,env.UEBEN_SOURCE_REGISTER_SECRET];
  const legacy=[env.CHOIR_ACCESS,env.CHOIR_UPLOAD,env.CHOIR_UNWRAP];
  if(!roles.every(x=>typeof x==='string'&&HEX.test(x))||!legacy.every(x=>typeof x==='string'&&x.length>0)||new Set([...roles,...legacy]).size!==roles.length+legacy.length)return null;
  if(!env.DB||!env.BUCKET||new URL(request.url).origin!==back)return null;
@@ -43,3 +43,17 @@ export function trustedCloudflareClient(request,env){
  return 'cf:'+parts.join('.');
 }
 export function hostedAllowed(request,env,hosted){return hosted===true&&hostedPolicy(request,env)!==null}
+
+
+// Recovery is a separate owner-private service. Do not copy encrypted review
+// evidence or the reviewer's credentials to the public member backend.
+export function hostedRecoveryAllowed(request,env,hosted){
+ const origin=httpsOrigin(env.UEBEN_RECOVERY_ORIGIN);
+ const pins=[env.UEBEN_RECOVERY_DEPLOYMENT_SHA,env.UEBEN_RECOVERY_OWNER_SHA];
+ const roles=[env.UEBEN_REVIEW_WORKER_SECRET,env.UEBEN_REVIEW_DOT_SECRET];
+ return hosted===true&&env.UEBEN_RECOVERY_ENABLED==='1'&&env.UEBEN_RECOVERY_MODE==='hosted'&&
+  !!origin&&new URL(request.url).origin===origin&&!request.headers.has('origin')&&
+  pins.every(x=>typeof x==='string'&&HEX.test(x)&&!/^0+$/.test(x))&&new Set(pins).size===2&&
+  roles.every(x=>typeof x==='string'&&HEX.test(x))&&new Set(roles).size===2&&
+  typeof env.UEBEN_RECOVERY_OWNER_SPKI==='string'&&env.UEBEN_RECOVERY_OWNER_SPKI.length>0&&!!env.DB&&!!env.BUCKET;
+}

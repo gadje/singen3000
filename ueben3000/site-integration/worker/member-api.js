@@ -13,6 +13,7 @@ export const MEMBER_DDL=[...UPLOAD_DDL,
  'CREATE TABLE IF NOT EXISTS member_api_sessions (token_sha TEXT PRIMARY KEY, group_id TEXT NOT NULL, scope TEXT NOT NULL CHECK(scope IN (\'listen\',\'upload\')), expires INTEGER NOT NULL)',
  'CREATE INDEX IF NOT EXISTS member_api_session_group ON member_api_sessions(group_id)',
  'CREATE INDEX IF NOT EXISTS member_api_session_expiry ON member_api_sessions(expires)',
+ 'CREATE TABLE IF NOT EXISTS member_api_readback_scopes (token_sha TEXT PRIMARY KEY, source TEXT NOT NULL, package_hash TEXT NOT NULL, proof_sha TEXT NOT NULL)',
  'CREATE TABLE IF NOT EXISTS member_api_attempts (client_sha TEXT NOT NULL, window_id INTEGER NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY(client_sha,window_id))',
  'CREATE TABLE IF NOT EXISTS member_api_approved_sources (source TEXT PRIMARY KEY,package_hash TEXT NOT NULL,rights_sha TEXT NOT NULL,enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))',
 ];
@@ -53,8 +54,11 @@ async function issue(db,admin,now,ttl){
 }
 async function cap(req,db,scope,now){
  const m=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('authorization')||'');if(!m)return null;
- const r=await db.prepare('SELECT group_id,scope,expires FROM member_api_sessions WHERE token_sha=?').bind(await sha(enc.encode(m[1]))).first();
- return r&&r.expires>now&&(!scope||r.scope===scope)?r:null;
+ const r=await db.prepare('SELECT s.token_sha,s.group_id,s.scope,s.expires,b.source AS bound_source,b.package_hash AS bound_package,b.proof_sha AS bound_proof FROM member_api_sessions s LEFT JOIN member_api_readback_scopes b ON b.token_sha=s.token_sha WHERE s.token_sha=?').bind(await sha(enc.encode(m[1]))).first();
+ if(!r||r.expires<=now||scope&&r.scope!==scope)return null;
+ // Session and restricted scope are read in one atomic statement, so a
+ // concurrent revocation cannot accidentally widen a readback capability.
+ return {token_sha:r.token_sha,group_id:r.group_id,scope:r.scope,expires:r.expires,readback:r.bound_source?{source:r.bound_source,package_hash:r.bound_package,proof_sha:r.bound_proof}:null};
 }
 async function exactApproved(env,id){
  if(!HEX.test(id))return null;
@@ -70,6 +74,32 @@ async function exactApproved(env,id){
  const obj=await env.BUCKET.get(manifestPath(id,r.package_hash));const d=await readManifest(obj,id,r.package_hash);checkMetadata(d.metadata);
  // Callers stream exact approved candidate even if mutable pointer races.
  return {id,hash:r.package_hash,metadata:d.metadata};
+}
+/** Dedicated machine readback role. Creates an exact-source/approved-proof
+ * short-lived listen capability, never a normal member or upload session.
+ * The machine never needs the choir's password.
+ */
+export async function memberReadbackSession(req,env,{localSynthetic=false,hosted=false,now=()=>Date.now()}={}){
+ const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
+ const response=(status,body=null)=>body===null?new Response(null,{status,headers}):Response.json(body,{status,headers});
+ const u=new URL(req.url),back=configuredOrigin(env.UEBEN_MEMBER_API_ORIGIN,localSynthetic);
+ const synthetic=localSynthetic&&env.UEBEN_MEMBER_API_MODE==='synthetic-local';
+ const production=!localSynthetic&&hostedAllowed(req,env,hosted);
+ if((!synthetic&&!production)||u.origin!==back||u.pathname!=='/worker-member-readback'||u.search||req.headers.has('origin')||req.method!=='POST'||env.UEBEN_MEMBER_STABLE_SLOT!=='1')return response(403);
+ const secret=env.UEBEN_MEMBER_READBACK_SECRET,m=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('authorization')||'');
+ if(!HEX.test(secret||'')||!m||[env.UEBEN_MEMBER_RATE_KEY,env.UEBEN_MEMBER_APPROVAL_SECRET,env.UEBEN_UPLOAD_INTAKE_SECRET,env.UEBEN_REVIEW_WORKER_SECRET,env.UEBEN_REVIEW_DOT_SECRET,env.CHOIR_ACCESS,env.CHOIR_UPLOAD,env.CHOIR_UNWRAP].includes(secret))return response(401);
+ const key=await crypto.subtle.importKey('raw',crypto.getRandomValues(new Uint8Array(32)),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+ const tag=await crypto.subtle.sign('HMAC',key,enc.encode(secret));if(!await crypto.subtle.verify('HMAC',key,tag,enc.encode(m[1])))return response(401);
+ try{
+  const v=await boundedJSON(req);if(!exact(v,['source','package','proof_sha'])||![v.source,v.package,v.proof_sha].every(x=>typeof x==='string'&&HEX.test(x)))return response(400);
+  const x=await exactApproved(env,v.source),r=await env.DB.prepare('SELECT package_hash,proof_sha,enabled FROM member_visible_slots WHERE source=?').bind(v.source).first();
+  if(!x||!r||r.enabled!==1||r.package_hash!==x.hash||x.hash!==v.package||r.proof_sha!==v.proof_sha)return response(409);
+  const at=now();if(!Number.isSafeInteger(at))return response(503);
+  const token=hex(crypto.getRandomValues(new Uint8Array(32))),t=await sha(enc.encode(token)),g=hex(crypto.getRandomValues(new Uint8Array(32))),expiresAt=at+120000;
+  // Do not create a usable broad session without its binding, even on failure.
+  await env.DB.batch([env.DB.prepare('INSERT INTO member_api_readback_scopes VALUES(?,?,?,?)').bind(t,v.source,v.package,v.proof_sha),env.DB.prepare('INSERT INTO member_api_sessions VALUES(?,?,?,?)').bind(t,g,'listen',expiresAt)]);
+  return response(201,{listen:token,expiresAt,source:v.source,package:v.package,proof_sha:v.proof_sha});
+ }catch{return response(503)}
 }
 /** Caller must provide trusted platform client identity; never a supplied HTTP header.
  * Only local synthetic activation is presently implemented; no production route.
@@ -98,7 +128,7 @@ export async function memberApi(req,env,{localSynthetic=false,hosted=false,trust
    const v=await boundedJSON(req);if(!exact(v,['password'])||typeof v.password!=='string'||!v.password.length||v.password.length>128)return response(400);
    const role=await passwordRole(v.password,env);if(!role)return response(401);return response(200,await issue(env.DB,role==='upload',time,ttl));
   }
-  if(path==='/v1/logout'){const s=await cap(req,env.DB,null,time);if(!s)return response(401);await env.DB.prepare('DELETE FROM member_api_sessions WHERE group_id=?').bind(s.group_id).run();return response(204);}
+  if(path==='/v1/logout'){const s=await cap(req,env.DB,null,time);if(!s)return response(401);await env.DB.batch([env.DB.prepare('DELETE FROM member_api_sessions WHERE group_id=?').bind(s.group_id),env.DB.prepare('DELETE FROM member_api_readback_scopes WHERE token_sha=?').bind(s.token_sha)]);return response(204);}
   if(path==='/v1/upload-queue'||path==='/v1/upload-score'){
    if(!await cap(req,env.DB,'upload',time))return response(403);
    if(path==='/v1/upload-score')return await admitMemberUpload(req,env,headers,{localSynthetic,hosted:production,now});
@@ -108,14 +138,17 @@ export async function memberApi(req,env,{localSynthetic=false,hosted=false,trust
    const internal=new Request(back+'/scores',{method:req.method,headers:h,body:req.method==='POST'?req.body:undefined});
    return await queue(internal,env,headers);
   }
-  if(!await cap(req,env.DB,'listen',time))return response(401);
+  const session=await cap(req,env.DB,'listen',time);if(!session)return response(401);
   if(path==='/v1/catalogue'){
+   if(session.readback)return response(403);
    const table=env.UEBEN_MEMBER_STABLE_SLOT==='1'?'member_visible_slots':'member_api_approved_sources';const rows=await env.DB.prepare("SELECT a.source FROM "+table+" a JOIN score_queue q ON q.id=a.source AND q.status='Published' WHERE a.enabled=1 ORDER BY a.source LIMIT 1001").all();if(rows.results.length>1000)return response(503);
    const entries=[];for(const row of rows.results){const x=await exactApproved(env,row.source);if(x)entries.push({id:x.id,title:x.metadata.title,composer:x.metadata.composer,parts:x.metadata.voices.length,bpm:x.metadata.bpm});}
    entries.sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));return response(200,{pieces:entries});
   }
   if(u.searchParams.size!==1||!u.searchParams.has('id')||!HEX.test(u.searchParams.get('id')))return response(400);
-  const x=await exactApproved(env,u.searchParams.get('id'));if(!x)return response(404);
+  const id=u.searchParams.get('id');if(session.readback&&session.readback.source!==id)return response(403);
+  const x=await exactApproved(env,id);if(!x)return response(404);
+  if(session.readback){const slot=await env.DB.prepare('SELECT package_hash,proof_sha,enabled FROM member_visible_slots WHERE source=?').bind(id).first();if(!slot||slot.enabled!==1||slot.proof_sha!==session.readback.proof_sha||slot.package_hash!==session.readback.package_hash||x.hash!==session.readback.package_hash)return response(403);}
   return await streamSplitPlayer(await env.BUCKET.get(manifestPath(x.id,x.hash)),env.BUCKET,x.id,headers,x.hash);
  }catch{return response(503)} // never return raw DB/auth/asset diagnostics
 }
@@ -125,6 +158,6 @@ export async function memberApi(req,env,{localSynthetic=false,hosted=false,trust
  */
 export async function pruneMemberFixture(env,time,{localSynthetic=false}={}){
  if(!localSynthetic||env.UEBEN_MEMBER_API_MODE!=='synthetic-local'||!Number.isSafeInteger(time)||time<0)throw Error('Explicit synthetic maintenance only');
- const results=await env.DB.batch([env.DB.prepare('DELETE FROM member_api_sessions WHERE expires<=?').bind(time),env.DB.prepare('DELETE FROM member_api_attempts WHERE window_id<?').bind(Math.floor((time-86400000)/300000))]);
+ const results=await env.DB.batch([env.DB.prepare('DELETE FROM member_api_sessions WHERE expires<=?').bind(time),env.DB.prepare('DELETE FROM member_api_attempts WHERE window_id<?').bind(Math.floor((time-86400000)/300000)),env.DB.prepare('DELETE FROM member_api_readback_scopes WHERE NOT EXISTS(SELECT 1 FROM member_api_sessions s WHERE s.token_sha=member_api_readback_scopes.token_sha)')]);
  return {expiredSessions:results[0].meta.changes,oldRateWindows:results[1].meta.changes};
 }

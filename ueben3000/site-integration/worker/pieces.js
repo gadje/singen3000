@@ -1,3 +1,4 @@
+import {hostedPolicy} from './hosted-policy.js'
 import {valid} from './queue.js'
 import {streamSplitPlayer,manifestPath,readManifest} from './split-storage.js'
 const max=22*1024*1024
@@ -47,7 +48,8 @@ export async function pieces(req,env,headers){
  const read=req.method==='GET'
  if(!await valid(token,env,read?'listen':'upload'))return send({message:'Please sign in again.'},401)
  const bucket=env.BUCKET,prefix='players/',id=new URL(req.url).searchParams.get('id')
- const slot=async ident=>env.UEBEN_REVISION_ENABLED==='1'?await env.DB.prepare('SELECT package_hash FROM player_slots WHERE source=?').bind(ident).first():null
+ const stable=hostedPolicy(req,env)!==null
+ const slot=async ident=>stable?await env.DB.prepare("SELECT a.package_hash FROM member_visible_slots a JOIN member_visibility_proofs p ON p.proof_sha=a.proof_sha AND p.source=a.source AND p.package_hash=a.package_hash AND p.rights_sha=a.rights_sha WHERE a.source=? AND a.enabled=1").bind(ident).first():env.UEBEN_REVISION_ENABLED==='1'?await env.DB.prepare('SELECT package_hash FROM player_slots WHERE source=?').bind(ident).first():null
  if(read&&id){
   if(!/^[a-f0-9]{64}$/.test(id))return send({},400)
   const obj=await bucket.get(prefix+id)
@@ -55,6 +57,7 @@ export async function pieces(req,env,headers){
   if(obj.customMetadata?.storage==='split-v1'){
    if(!env.DB||!(await env.DB.prepare("SELECT id FROM score_queue WHERE id=? AND status='Published'").bind(id).first()))return send({},404)
    const selected=await slot(id);
+   if(stable&&!selected)return send({},404)
    if(selected)return streamSplitPlayer(await bucket.get(manifestPath(id,selected.package_hash)),bucket,id,headers,selected.package_hash);
    return streamSplitPlayer(obj,bucket,id,headers)
   }
@@ -67,6 +70,7 @@ export async function pieces(req,env,headers){
    for(const obj of page.objects){const {storage,packageHash,...display}=obj.customMetadata||{};const ident=obj.key.slice(prefix.length)
     if(storage==='split-v1'&&(!env.DB||!(await env.DB.prepare("SELECT id FROM score_queue WHERE id=? AND status='Published'").bind(ident).first())))continue
     const selected=storage==='split-v1'?await slot(ident):null;
+    if(stable&&storage==='split-v1'&&!selected)continue
     if(selected){
      try{const d=await readManifest(await bucket.get(manifestPath(ident,selected.package_hash)),ident,selected.package_hash);checkMetadata(d.metadata);items.push({id:ident,title:d.metadata.title,composer:d.metadata.composer,parts:String(d.metadata.voices.length),seconds:String(Math.round(d.metadata.starts.at(-1))),bpm:String(d.metadata.bpm)});}catch{return send({message:'Player unavailable'},503);}
     }else items.push({id:ident,...display})
@@ -74,7 +78,7 @@ export async function pieces(req,env,headers){
   }while(page.truncated)
   return send(items)
  }
- if(req.method!=='POST'||!req.body)return send({},405)
+ if(stable||req.method!=='POST'||!req.body)return send({},405)
  const reader=req.body.getReader(),chunks=[]
  let size=0
  while(true){

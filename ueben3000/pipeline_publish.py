@@ -13,14 +13,22 @@ from preview_client import materialize
 from publish_split import checked,origin,HEX,NoRedirect,sha,submit,TOTAL_MAX,LIMIT
 from publish_revision import RevisionPublisher
 from source_register_client import register_for_publication
+from hosted_services import verified_member
 
 class LiveReader:
-    def __init__(self,site,ticket_provider,*,platform_token=None,local=False):
-        self.site=origin(site,local);self.ticket_provider=ticket_provider;self.platform_token=platform_token
-        if not local:require(self.site==origin(os.environ.get('UEBEN_PUBLISH_ORIGIN','')),'Unexpected readback origin')
+    def __init__(self,site,ticket_provider=None,*,platform_token=None,local=False,hosted_scope=None):
+        self.site=origin(site,local);self.ticket_provider=ticket_provider;self.platform_token=platform_token;self.hosted_scope=hosted_scope
+        if hosted_scope is not None:
+            require(not local and ticket_provider is None,'Do not mix legacy member ticket with hosted machine readback')
+            self.hosted_scope=verified_member(hosted_scope,self.site,'publish',hosted_scope.token('publish'))
+        elif not local:require(self.site==origin(os.environ.get('UEBEN_PUBLISH_ORIGIN','')),'Unexpected readback origin')
         self.opener=urllib.request.build_opener(NoRedirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
-    def read(self,s,token):
-        require(HEX.fullmatch(s),'Invalid readback scope');url=self.site+'/pieces?id='+s
+    def read(self,s,token,package=None):
+        require(HEX.fullmatch(s),'Invalid readback scope')
+        if self.hosted_scope is not None:
+            require(isinstance(package,str) and HEX.fullmatch(package),'Exact canonical candidate digest required')
+            url=self.site+'/worker-publication-readback?source='+s+'&package='+package
+        else:url=self.site+'/pieces?id='+s
         headers={'User-Agent':'Ueben3000Readback/1.0','Accept':'application/json'}
         if token:headers['Authorization']='Bearer '+token
         if self.platform_token:headers['OAI-Sites-Authorization']='Bearer '+self.platform_token
@@ -32,10 +40,11 @@ class LiveReader:
         except urllib.error.HTTPError as e:raise RuntimeError('Member readback HTTP '+str(e.code)) from None
     def verify(self,directory):
         raw,r=checked(directory);s,package=r['source_sha256'],r['payload_sha256'];expected=json.loads(raw)
-        try:self.read(s,'')
+        try:self.read(s,'',package) if self.hosted_scope else self.read(s,'')
         except RuntimeError as e:require(str(e).endswith('HTTP 401'),'Unexpected denied member access')
         else:raise ValueError('Private member gate failed')
-        actual=self.read(s,self.ticket_provider());audio=actual.pop('audio',None)
+        token=self.hosted_scope.token('publish') if self.hosted_scope else self.ticket_provider()
+        actual=self.read(s,token,package) if self.hosted_scope else self.read(s,token);audio=actual.pop('audio',None)
         require(actual==expected['metadata'] and isinstance(audio,list) and len(audio)==len(expected['audio']),'Published metadata and stem count differ')
         for d,b64 in zip(expected['audio'],audio,strict=True):
             b=base64.b64decode(b64,validate=True);require(len(b)==d['bytes'] and sha(b)==d['sha256'],'Published stem bytes differ')
@@ -49,6 +58,7 @@ class Publisher:
         require(reader.site==self.site and registrar.url==self.site+'/source-register','Publication role origins differ')
         if not local:require(self.site==origin(os.environ.get('UEBEN_PUBLISH_ORIGIN','')),'Publication origin is not configured')
         require(HEX.fullmatch(secret),'Missing publication role')
+        if getattr(reader,'hosted_scope',None):verified_member(reader.hosted_scope,self.site,'publish',secret)
 
     def publish(self,p,claim,options,*,reconciled=False):
         require(claim['stage']=='publish','Wrong publication claim');p.owned(claim['job'],'publish',claim['token'],reconcile=reconciled)

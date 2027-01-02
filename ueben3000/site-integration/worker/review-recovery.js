@@ -1,7 +1,7 @@
 /** Separate synthetic-only versioned recovery relay. Existing encrypted review
  * remains immutable. No production route or owner key is provisioned here.
  */
-import {hostedAllowed} from './hosted-policy.js';
+import {hostedRecoveryAllowed} from './hosted-policy.js';
 import {role,bounded,envelope} from './review-relay.js';
 const HEX=/^[a-f0-9]{64}$/,MAX=16*1024*1024,MAX_VERSION=16,WINDOW=86400;
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
@@ -39,7 +39,7 @@ export async function reviewRecovery(req,env,{localSynthetic=false,hosted=false,
  const send=(data,status=200)=>Response.json(data,{headers,status});
  const u=new URL(req.url);
  const synthetic=localSynthetic&&env.UEBEN_RECOVERY_MODE==='synthetic-local'&&u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname);
- const production=!localSynthetic&&hostedAllowed(req,env,hosted)&&!req.headers.has('origin');
+ const production=!localSynthetic&&hostedRecoveryAllowed(req,env,hosted)&&!req.headers.has('origin');
  if((!synthetic&&!production)||u.pathname!=='/review-recovery')return send({message:'Unavailable'},403);
  const who=await role(req,env);if(!who)return send({message:'Unauthorized'},401);
  const db=env.DB,bucket=env.BUCKET,q=u.searchParams,id=q.get('id'),action=q.get('action'),v=q.get('version'),version=Number(v);

@@ -34,6 +34,13 @@ jobs:
       - name: Exact hosted activation, verified edge receipt and rollback regressions
         working-directory: ueben3000/site-integration
         run: node --test tests/hosted-routes.integration.mjs tests/member-api.integration.mjs tests/member-upload.integration.mjs tests/member-visibility.integration.mjs tests/queue-publish.test.mjs tests/review-relay.integration.mjs
+      - name: Hosted Python capability and durable recovery proof contracts
+        working-directory: ueben3000
+        env: {PYTHONPATH: ".:runtime:tests"}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/hosted-venv"
+          "$RUNNER_TEMP/hosted-venv/bin/pip" install cryptography==50.0.0 reportlab==4.4.10 numpy==2.3.5 scipy==1.17.0 Pillow==13.0.0 PyYAML==6.0.3
+          "$RUNNER_TEMP/hosted-venv/bin/python" -m unittest -v tests/test_hosted_services.py tests/test_member_visibility_client.py tests/test_review_recovery.py
       - name: Isolated Chromium verification
         run: |
           python3 -m venv "$RUNNER_TEMP/browser-venv"

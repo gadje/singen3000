@@ -1,3 +1,5 @@
+import {hostedPolicy} from './hosted-policy.js'
+import {admitMemberUpload} from './member-upload.js'
 import {hostedRoutes} from './hosted-routes.js'
 import {historyBootstrap} from './history-bootstrap.js'
 import {revisionPublish} from './revision-publish.js'
@@ -6,7 +8,7 @@ import {reviewRelay} from './review-relay.js'
 import {pieces} from './pieces.js'
 import {queuePublish} from './queue-publish.js'
 import {splitPublish} from './split-publish.js'
-import {ticket,queue} from './queue.js'
+import {ticket,queue,valid} from './queue.js'
 const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0))
 const enc=new TextEncoder()
 export async function gate(request,env,manifest,html){
@@ -21,6 +23,11 @@ export async function gate(request,env,manifest,html){
  if(path==='/render-publish')return splitPublish(request,env,headers)
  if(path==='/queue-publish')return queuePublish(request,env,headers)
  if(path==='/pieces')return pieces(request,env,headers)
+ if(path==='/scores'&&request.method==='POST'&&hostedPolicy(request,env)){
+  const token=(request.headers.get('authorization')||'').replace(/^Bearer /,'')
+  if(!await valid(token,env,'upload'))return fail(401)
+  return admitMemberUpload(request,env,headers,{hosted:true})
+ }
  if(path==='/scores'||path==='/score-job')return queue(request,env,headers)
  if(path==='/unlock'&&request.method==='POST'){
   if(!env.CHOIR_ACCESS||!env.CHOIR_UNWRAP)return fail(503)

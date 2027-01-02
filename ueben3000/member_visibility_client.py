@@ -5,9 +5,10 @@ scoped role, actual origins and cutover authority. The proof builder validates
 the immutable upstream ledger; the endpoint independently checks exact package
 and performs an atomic expected-member-proof CAS.
 """
-import base64,hashlib,json,urllib.parse,urllib.request,urllib.error
+import base64,hashlib,json,time,urllib.parse,urllib.request,urllib.error
 from pipeline import require,ishash,digest,tx
 from member_visibility import build_proof
+from hosted_services import verified_member
 from pipeline_intake import encoded
 from pipeline_notation import dependency
 from review_client import NoRedirect
@@ -21,9 +22,14 @@ def exact_local(value):
     u=urllib.parse.urlsplit(value);require(u.scheme=='http' and u.hostname in ('localhost','127.0.0.1') and bool(u.port) and not u.username and not u.password and not u.query and not u.fragment and u.path in ('','/'),'Expected isolated local service origin')
     return value.rstrip('/')
 class VisibilityClient:
-    def __init__(self,origin,secret,*,local_test=False):
-        require(local_test is True and ishash(secret),'Explicit isolated member approval role required')
-        self.origin=exact_local(origin);self.secret=secret;self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    def __init__(self,origin,secret,*,local_test=False,hosted_scope=None):
+        require(ishash(secret),'Missing member approval role')
+        self.local_test=local_test is True
+        if self.local_test:
+            require(hosted_scope is None,'Do not mix fixture and hosted scopes');self.origin=exact_local(origin);self.hosted_scope=None
+        else:
+            self.hosted_scope=verified_member(hosted_scope,origin,'member_approval',secret);self.origin=self.hosted_scope.backend
+        self.secret=secret;self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
     def _request(self,action,*,source=None,body=None):
         require(action in ('status','approve','rollback','withdraw'),'Invalid member visibility action')
         url=self.origin+'/member-visibility?'+urllib.parse.urlencode({'action':action,**({'source':source} if source is not None else {})})
@@ -83,18 +89,47 @@ def plan(p,job,client):
     require(source is not None,'Missing exact job')
     previous=client.status(source[0])
     require(previous is None or previous['enabled'],'Previously withdrawn member source requires independent recovery')
-    return build_proof(p,job,client.origin,previous['proof_sha'] if previous else None,local_test=True),previous
+    return build_proof(p,job,client.origin,previous['proof_sha'] if previous else None,local_test=getattr(client,'local_test',True)),previous
 
 class MemberReadback:
     """Bounded actual synthetic member readback with separate listen role."""
-    def __init__(self,backend,frontend,listen,*,local_test=False):
-        require(local_test is True and ishash(listen),'Explicit isolated member listen role required')
-        self.back=exact_local(backend);self.front=exact_local(frontend);require(self.back!=self.front,'Separate origins required');self.listen=listen
+    def __init__(self,backend,frontend,listen=None,*,local_test=False,hosted_scope=None):
+        self.local_test=local_test is True
+        if self.local_test:
+            require(hosted_scope is None and ishash(listen),'Explicit isolated member listen role required')
+            self.back=exact_local(backend);self.front=exact_local(frontend);self.listen=listen;self.hosted_scope=None
+        else:
+            require(listen is None and hosted_scope is not None,'Hosted readback requires separate scoped machine role, not a member password')
+            self.hosted_scope=verified_member(hosted_scope,backend,'member_readback',hosted_scope.token('member_readback'))
+            self.back=self.hosted_scope.backend;self.front=self.hosted_scope.frontend;require(frontend==self.front,'Hosted frontend origin differs');self.listen=None
+        require(self.back!=self.front,'Separate origins required')
         self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    def mint(self,slot):
+        require(not self.local_test and self.listen is None and slot['enabled'] is True,'Readback mint requires exact approved slot')
+        scope={k:slot[k] for k in ('source','package','proof_sha')};url=self.back+'/worker-member-readback'
+        hdr={'Authorization':'Bearer '+self.hosted_scope.token('member_readback'),'Accept':'application/json','Content-Type':'application/json'}
+        try:
+            with self.opener.open(urllib.request.Request(url,data=encoded(scope),headers=hdr,method='POST'),timeout=45) as r:
+                require(r.geturl()==url and r.status==201,'Readback capability receipt differs');raw=r.read(16385);require(len(raw)<=16384,'Readback receipt too large')
+        except urllib.error.HTTPError as ex:raise RuntimeError('Member readback mint HTTP '+str(ex.code)) from None
+        v=json.loads(raw);now=int(time.time()*1000)
+        require(set(v)==set(scope)|{'listen','expiresAt'} and all(v[k]==scope[k] for k in scope) and ishash(v['listen']) and type(v['expiresAt']) is int and now<v['expiresAt']<=now+120000,'Invalid exact short-lived readback scope')
+        self.listen=v['listen']
+    def revoke(self):
+        token=self.listen;self.listen=None
+        if self.local_test or not token:return
+        url=self.back+'/v1/logout';hdr={'Origin':self.front,'Authorization':'Bearer '+token,'Accept':'application/json'}
+        try:
+            with self.opener.open(urllib.request.Request(url,headers=hdr,method='POST'),timeout=30) as r:
+                require(r.geturl()==url and r.status==204,'Readback revoke receipt differs')
+        except (urllib.error.URLError,RuntimeError,ValueError):
+            # Scoped token expires within two minutes even if acknowledgement is lost.
+            pass
     def read(self,source,with_role):
         require(ishash(source),'Invalid source scope');url=self.back+'/v1/piece?'+urllib.parse.urlencode({'id':source})
         hdr={'Origin':self.front,'Accept':'application/json'}
-        if with_role:hdr['Authorization']='Bearer '+self.listen
+        if with_role:
+            require(ishash(self.listen),'No exact readback capability');hdr['Authorization']='Bearer '+self.listen
         try:
             with self.opener.open(urllib.request.Request(url,headers=hdr),timeout=120) as r:
                 require(r.geturl()==url and r.headers.get('Cache-Control')=='private, no-store' and r.headers.get('Access-Control-Allow-Origin')==self.front,'Private member response scope differs')
@@ -106,11 +141,15 @@ class MemberReadback:
         try:self.read(slot['source'],False)
         except RuntimeError as e:require(str(e).endswith('HTTP 401'),'Unexpected denied member access')
         else:raise ValueError('Private member gate failed')
-        actual=self.read(slot['source'],True);audio=actual.pop('audio',None)
-        require(actual==manifest['metadata'] and isinstance(audio,list) and len(audio)==len(manifest['audio']),'Member-visible metadata/stem count differs')
-        for d,b64 in zip(manifest['audio'],audio,strict=True):
-            raw=base64.b64decode(b64,validate=True);require(len(raw)==d['bytes'] and sha(raw)==d['sha256'],'Member-visible stem differs')
-        return {'format':'ueben-member-visibility-readback-1','origin':self.back,'source':slot['source'],'package':slot['package'],'proof_sha':slot['proof_sha'],'audio':manifest['audio'],'private_access':True}
+        if not self.local_test:self.mint(slot)
+        try:
+            actual=self.read(slot['source'],True);audio=actual.pop('audio',None)
+            require(actual==manifest['metadata'] and isinstance(audio,list) and len(audio)==len(manifest['audio']),'Member-visible metadata/stem count differs')
+            for d,b64 in zip(manifest['audio'],audio,strict=True):
+                raw=base64.b64decode(b64,validate=True);require(len(raw)==d['bytes'] and sha(raw)==d['sha256'],'Member-visible stem differs')
+            return {'format':'ueben-member-visibility-readback-1','origin':self.back,'source':slot['source'],'package':slot['package'],'proof_sha':slot['proof_sha'],'audio':manifest['audio'],'private_access':True}
+        finally:
+            if not self.local_test:self.revoke()
 
 
 def _schema(p):
@@ -131,7 +170,9 @@ def advance(p,job,client,reader):
     or rollback response is reconciled against the exact durable proof and
     previous snapshot. No new publication or source permission is created.
     """
-    require(client.origin==reader.back and exact_local(client.origin)==client.origin,'Exact isolated member service required')
+    require(client.origin==reader.back,'Exact member service required')
+    if getattr(client,'local_test',True):require(exact_local(client.origin)==client.origin and getattr(reader,'local_test',True),'Exact isolated member service required')
+    else:require(not reader.local_test and reader.hosted_scope is client.hosted_scope and client.hosted_scope.backend==client.origin,'Independent verified hosted role scope required')
     _schema(p);r=_row(p,job)
     if r is None:
         proof,previous=plan(p,job,client);intent={'format':'ueben-member-visibility-intent-1','proof':proof,'previous':previous}
@@ -140,7 +181,7 @@ def advance(p,job,client,reader):
         r=_row(p,job)
     intent=json.loads(p.artifact(r['plan_sha']).read_text());require(intent['format']=='ueben-member-visibility-intent-1','Invalid durable member plan')
     proof=intent['proof'];previous=intent['previous']
-    require(build_proof(p,job,client.origin,previous['proof_sha'] if previous else None,local_test=True)==proof,'Exact prior verification changed')
+    require(build_proof(p,job,client.origin,previous['proof_sha'] if previous else None,local_test=getattr(client,'local_test',True))==proof,'Exact prior verification changed')
     if r['state'] in ('verified','rolled_back','suspended'):return dict(r)
     if r['state']=='prepared':
         active=client.reconcile(proof)
