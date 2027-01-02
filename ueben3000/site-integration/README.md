@@ -15,3 +15,39 @@ python -m unittest discover -s tests -p test_package_split.py -v
 ```
 
 The test uses the real local Miniflare D1/R2 implementation and actual loopback HTTP calls from the Python client, synthetic generated tones only. It simulates D1 finalize failure after R2 writes, confirms the player stays hidden until Published, and verifies all eight 96 kbps MP3 SHA hashes through the original member reader. A payload larger than 22 MiB succeeds without lowering bitrate. This is not a hosted Site test or production deployment.
+
+## Inactive persistent member API prototype
+
+`worker/member-api.js` is an isolated production-shaped token-only bridge for
+future Pages integration. It is not wired into the live route. It rejects all
+non-synthetic activation, even if the request supplies correct credentials.
+Private D1 stores SHA256 of opaque short-lived random role capabilities, group
+revocation and expiry, hashed trusted-ingress rate-limit windows (atomic SQL),
+and an explicit current source/package/rights allowlist. No globally reusable
+legacy decrypt key or internal legacy ticket is sent to the frontend. The
+separate member and upload roles are verified on every request. Revocation
+survives worker restarts; expiry is enforced even before synthetic maintenance
+prunes old session/rate rows. Exact HTTPS frontend/backend origins, CORS allowlist,
+no-store and strict content/size checks; the authorized ingress identity must
+be supplied by a trusted platform adapter, not an arbitrary HTTP header.
+
+The approved-source table is provisioned only by an authorized publication
+adapter after exact distribution permission and verified immutable package,
+never inferred from file ownership or created by member authentication. The
+prototype serves only an approved exact `split-v1` currently Published package;
+it checks active revision pointers (rejects a changed revision until separately
+approved), immutable manifest and existing split-storage stem hashes. Existing
+legacy entries remain on the existing protected backend. Authorized uploader
+uses the existing internal queue handler (server-side legacy scoped ticket,
+never exposed), valid PDF content/filename rules; queue admission is not score
+rights, transcription authorization, or publication. Actual CRUD roster,
+production ingress/rate configuration, stable role keys, rights-to-approval
+provisioning and migration of legacy members/players remain later decisions.
+
+Five isolated Miniflare D1/R2 tests pass: role and exact package read, no unauthorized
+source metadata, raw token hashes only, atomic rate bound, upload admission,
+revocation/expiry restart retention, source revision approval and pruning. A
+local HTTP browser fixture generates an original one-second technical sine MP3,
+serves it through the real private member API from the exact published synthetic
+package, and checks browser login/decoded stem hash/upload/missing permission/
+logout. It is not a real choir rehearsal piece and never writes to the live Site.

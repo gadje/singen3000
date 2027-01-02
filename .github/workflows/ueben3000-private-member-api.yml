@@ -1,0 +1,43 @@
+name: Üben3000 private member API isolated acceptance
+on:
+  push:
+    branches: [ueben3000-renderer-migration]
+    paths: ['.github/workflows/ueben3000-private-member-api.yml']
+permissions: {}
+concurrency:
+  group: ueben3000-private-member-api
+  cancel-in-progress: false
+jobs:
+  private-fixture:
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with: {persist-credentials: false}
+      - name: Install isolated local test dependencies
+        working-directory: ueben3000/site-integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ $(node -p 'Number(process.versions.node.split(".")[0])') -lt 22 ]]; then
+            source "$NVM_DIR/nvm.sh"
+            nvm use 22
+            dirname "$(command -v node)" >> "$GITHUB_PATH"
+          fi
+          npm ci --no-audit --no-fund
+          python3 -m venv "$RUNNER_TEMP/member-venv"
+          "$RUNNER_TEMP/member-venv/bin/pip" install playwright==1.62.0
+          "$RUNNER_TEMP/member-venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Persistent role, rate, revision and upload D1/R2 acceptance
+        working-directory: ueben3000/site-integration
+        run: node --test tests/member-api.integration.mjs
+      - name: Static client and synthetic mock contract tests
+        working-directory: ueben3000/pages-staging
+        run: node --test test_protected_client.mjs test_protected_mock_api.mjs
+      - name: Actual two-origin private synthetic player and original tone hash via Chromium
+        working-directory: ueben3000/site-integration
+        env: {UEBEN_PAGES_BROWSER_TEST: '1'}
+        run: "$RUNNER_TEMP/member-venv/bin/python -m unittest -v tests/test_member_api_browser.py"
