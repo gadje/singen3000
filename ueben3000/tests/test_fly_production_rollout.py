@@ -1,6 +1,7 @@
 """Pure orchestration checks; no network, real credentials or authorized sources."""
-import unittest
-from fly_production_rollout import expected_config,provision_key,result_valid,PRIOR,KEY,EXPECTED_ACTIVATION
+import unittest,os
+from unittest.mock import patch
+from fly_production_rollout import expected_config,provision_key,result_valid,PRIOR,KEY,EXPECTED_ACTIVATION,main,FRONT,MEMBER_SCOPE,ROLES
 class Rollout(unittest.TestCase):
  def test_single_schedule_and_explicit_cutover(self):
   old={'image':'prior','env':{'SAFE':'retained'},'mounts':[{'volume':'technical'}]};image='registry.fly.io/ueben3000-renderer@sha256:'+'1'*64
@@ -14,6 +15,12 @@ class Rollout(unittest.TestCase):
   self.assertEqual(provision_key(api,'sk-'+'x'*40),(42,after));self.assertEqual(calls,[('GET','/secrets'),('POST','/secrets'),('GET','/secrets?min_version=42')])
   def existing(*args):return {'secrets':[{'name':k,'digest':v} for k,v in after.items()]}
   with self.assertRaises(RuntimeError):provision_key(existing,'sk-'+'x'*40)
+ def test_main_checks_manifest_drive_and_member_bundle_before_first_api(self):
+  member={'frontend_origin':FRONT,'deployment_sha':MEMBER_SCOPE,**{r:str(i+1)*64 for i,r in enumerate(ROLES)}}
+  class Stop(Exception):pass
+  with patch.dict(os.environ,{'GITHUB_SHA':'a'*40,'PRODUCTION_IMAGE':'registry.fly.io/ueben3000-renderer@sha256:'+'1'*64}),patch('fly_production_rollout.fetch_activation',return_value=({'plan':{'drive_config_sha':'a'*64}},'fixture')),patch('fly_production_rollout.config'),patch('fly_production_rollout.fingerprint',return_value='a'*64),patch('fly_production_rollout.cfg',return_value=member) as parse,patch('fly_production_rollout.api',side_effect=Stop) as api:
+   with self.assertRaises(Stop):main()
+   parse.assert_called_once();api.assert_called_once_with('GET')
  def test_budget_and_quota_rejected(self):
   r={'metadata':'checked','budget_status':'ready','monthly_reserved_micros':1835286,'ingress':{'mode':'explicit_private_acquisition','slots_at_start':2,'upload_status':'checked','drive_status':'checked','upload':{'planned':1},'drive':{'planned':1}},'private':{'held':1},'publication':{}}
   self.assertEqual(result_valid(r),r)

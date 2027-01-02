@@ -120,7 +120,7 @@ def main():
    if (current.get('image_ref')or{}).get('digest')==OLD_IMAGE.split('@')[1] and current.get('state')=='stopped':need(verify(current)==prior,'Original stopped configuration changed')
    else:
     # Never blindly restore if another operator changed the configuration.
-    cfg=current.get('config') or {};which=armed if cfg.get('schedule')=='hourly' else first;verify_config(current,which,image)
+    current_cfg=current.get('config') or {};which=armed if current_cfg.get('schedule')=='hourly' else first;verify_config(current,which,image)
     if current.get('state') not in ('stopped','created'):
      subprocess.run(['flyctl','machine','stop',MID,'-a',APP],check=True,timeout=90,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=fly_cli_env());current=wait_config(which,image,{'stopped'},90)
     api('POST','/machines/'+MID,{'config':{**prior,'image':OLD_IMAGE,'files':[]},'skip_launch':True,'current_version':current['version'],'min_secrets_version':version})
