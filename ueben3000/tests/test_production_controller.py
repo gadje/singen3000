@@ -1,8 +1,9 @@
 """Synthetic receipts and transport doubles; no real user content or effects."""
-import json,unittest,os
+import json,unittest,os,tempfile
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch,Mock
-from production_controller import authorize,prepare_targets,publication_tick,install_budget,provider_factory,prepare_budget_policy
+from production_controller import run,authorize,prepare_targets,publication_tick,install_budget,provider_factory,prepare_budget_policy
 from pipeline import digest
 from pipeline_runner import get_inputs
 from test_member_visibility import VisibilityProof
@@ -46,6 +47,19 @@ class Controller(unittest.TestCase):
    month,effective,status=prepare_budget_policy(None,None,p,prior_scope_sha='a'*64,locked_prior_cost_sha='b'*64)
    self.assertIsNone(month);self.assertEqual(status,'held');self.assertFalse(effective['allow_paid']);self.assertTrue(effective['allow_publish']);self.assertTrue(p['allow_paid'])
    self.assertIsNone(provider_factory(effective)(None,{}));provider.assert_not_called()
+ def test_full_controller_constructs_distinct_private_preview_and_live_clients(self):
+  # A real top-level constructor path with technical scope only; all transport
+  # and source acquisition are replaced by no-effect mocks.
+  from stage_services import ORIGIN
+  f=HostedServices();f.setUp();g=Guard();p={**f.p,'profile_sha':digest(native_profile()),'drive_config_sha':fingerprint(config(CONFIG))};r,h=g.receipts(p,kind='verified')
+  stage={'origin':ORIGIN,'review_worker':'c'*64,'preview_write':'d'*64,'preview_read':'e'*64,'sites_dispatch':'technical-dispatch','dot_review_public_pem':'fixture'}
+  with tempfile.TemporaryDirectory() as td:
+   root=Path(td);d=root/'review-worker-private';d.mkdir();key=d/'history-bootstrap-private.pem';key.write_text('-----BEGIN PRIVATE KEY-----\ntechnical fixture only');key.chmod(0o600)
+   args=dict(member_raw=json.dumps(f.v),stage_raw='fixture',drive_raw=CONFIG,drive_identity_raw='fixture',locked_plan_sha=digest(p),locked_deployment_sha=f.v['deployment_sha'])
+   env={'UEBEN_PUBLISH_ORIGIN':f.v['backend_origin'],'UEBEN_PREVIEW_ORIGIN':ORIGIN}
+   with patch.dict(os.environ,env,clear=True),patch('production_controller.parse',return_value=stage),patch('production_controller.DriveIdentity'),patch('production_controller.refresh'),patch('production_controller.run_locked',return_value={'upload_status':'checked','drive_status':'checked'}) as ingress,patch('production_controller.tick',return_value={}) as tick,patch('production_controller.publication_tick',return_value={}) as publish:
+    result=run(root,p,r,h,**args);self.assertEqual(result['metadata'],'checked');self.assertEqual(result['budget_status'],'disabled');ingress.assert_called_once();tick.assert_called_once();publish.assert_called_once()
+    runner=tick.call_args.args[1];self.assertEqual(runner.preview_client.site,ORIGIN);self.assertEqual(runner.publisher.site,f.v['backend_origin']);self.assertNotEqual(runner.preview_client.site,runner.publisher.site)
  def test_exact_live_verification_resumes_member_slot(self):
   f=VisibilityProof();f.setUp();self.addCleanup(f.tearDown);f.origin='http://127.0.0.1:8899';f.staging='http://127.0.0.1:8898';f.fill();client=FixtureClient(f.origin);reader=FixtureReader(f.origin);runner=Mock();runner.run_one.return_value=None
   v=publication_tick(f.p,runner,None,SimpleNamespace(backend=f.origin),client,reader);self.assertEqual(v,{'member_verified':1});self.assertEqual(client.approvals,1);self.assertEqual(publication_tick(f.p,runner,None,SimpleNamespace(backend=f.origin),client,reader),{});self.assertEqual(client.approvals,1)
