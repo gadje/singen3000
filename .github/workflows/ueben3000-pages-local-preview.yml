@@ -16,17 +16,17 @@ jobs:
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with: {persist-credentials: false}
-      - name: Static subpath build and memory-only protected client contract
+      - name: Static build, memory-only client and synthetic server role contracts
         working-directory: ueben3000/pages-staging
         run: |
           python3 -m unittest -v test_preview.Pages.test_static_build_no_private_data
-          node --test test_protected_client.mjs
+          node --test test_protected_client.mjs test_protected_mock_api.mjs
       - name: Install isolated local Chromium test runtime
         run: |
           python3 -m venv "$RUNNER_TEMP/pages-venv"
           "$RUNNER_TEMP/pages-venv/bin/pip" install playwright==1.62.0
           "$RUNNER_TEMP/pages-venv/bin/python" -m playwright install --with-deps chromium
-      - name: Verify actual mobile-sized generic exercise navigation and controls without backend or credentials
+      - name: Verify mobile generic exercises and actual two-origin synthetic protected access
         working-directory: ueben3000/pages-staging
         env: {UEBEN_PAGES_BROWSER_TEST: '1'}
-        run: "$RUNNER_TEMP/pages-venv/bin/python -m unittest -v test_preview.Pages.test_generic_subpath_preview"
+        run: "$RUNNER_TEMP/pages-venv/bin/python -m unittest -v test_preview.Pages.test_generic_subpath_preview test_cors_browser.CorsBrowser.test_role_cors_and_logout"

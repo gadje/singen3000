@@ -9,12 +9,13 @@ function validateOrigin(value,local){
 export class PracticeApi{
   #origin; #fetch; #clock; #session=null; #epoch=0;
   constructor({origin,fetcher=globalThis.fetch,clock=()=>Date.now(),localTest=false}){this.#origin=validateOrigin(origin,localTest);if(typeof fetcher!=='function')throw Error('No fetch');this.#fetch=fetcher;this.#clock=clock;}
-  async #json(path,{method='GET',body=null,token=null}={}){
+  async #json(path,{method='GET',body=null,token=null,noContent=false}={}){
     const u=new URL(path,this.#origin);if(u.origin!==this.#origin||u.username||u.password)throw Error('Foreign backend destination');
     const headers={'Accept':'application/json'};if(body!==null)headers['Content-Type']='application/json';if(token)headers['Authorization']='Bearer '+token;
     const r=await this.#fetch(u.href,{method,headers,body:body===null?undefined:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',mode:'cors'});
     if(r.redirected||r.url&&r.url!==u.href)throw Error('Unexpected redirect');
     if(r.status===401){this.lock();throw Error('Session required');}if(!r.ok)throw Error('Backend response rejected');
+    if(noContent){if(r.status!==204)throw Error('Unexpected logout receipt');return null;}
     if(!/^application\/json(?:;|$)/i.test(r.headers.get('content-type')||''))throw Error('Expected JSON response');
     return await r.json();
   }
@@ -30,5 +31,6 @@ export class PracticeApi{
   async catalogue(){return this.#authorized('/v1/catalogue','listen');}
   async piece(id){if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(id))throw Error('Invalid piece identity');return this.#authorized('/v1/piece?id='+encodeURIComponent(id),'listen');}
   async uploadQueue(){return this.#authorized('/v1/upload-queue','upload');}
+  async logout(){const s=this.#session;this.lock();if(s&&s.expiresAt>this.#clock())await this.#json('/v1/logout',{method:'POST',token:s.listen,noContent:true});}
   lock(){this.#session=null;this.#epoch++;}
 }

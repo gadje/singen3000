@@ -53,3 +53,16 @@ Before building the real frontend/backend bridge:
 - Verify exact Verein/Impressum and privacy information and current public
   homepage copy with George before any public redesign. The local exercise
   preview does not publish legal text, personal data or fictitious concerts.
+
+`protected_mock_api.mjs` is an explicit synthetic-only server contract, with
+exact CORS origins/preflight, trusted client-id callback, bounded JSON body,
+short-lived opaque distinct role capabilities, wrong-role rejection and group
+revocation on logout. The test map is not durable production session storage;
+real authentication, rate limiting, trusted ingress identity and protected
+asset storage still require verified adapters. Eleven Node tests exercise actual
+Request/Response and client integration, including server-side token expiry,
+revocation, rate cap, strict input and role checks. `browser_cors_fixture.mjs`
+is a localhost-only two-origin HTTP mock with original placeholder catalogue;
+`test_cors_browser.py` exercises actual Playwright CORS, visible password toggle,
+member vs upload, login/logout, no tokens in URL or Web Storage, and rejection
+from an unapproved frontend origin. No real account/password is used.
