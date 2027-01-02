@@ -5,7 +5,7 @@ The manifest is stable configuration/evidence digests only, not queue IDs or
 secrets. Scope/environment lock is set by the actual transition operator only
 after genuine owner approval and verified deployment/scheduler prerequisites.
 """
-import json,os,signal,re
+import json,os,signal,re,traceback
 from pathlib import Path
 from pipeline import require,digest,ishash
 from production_controller import run,authorize
@@ -41,6 +41,11 @@ if __name__=='__main__':
     prefix='PRODUCTION_FIRST_TICK '+nonce+' ' if re.fullmatch('[a-f0-9]{40}',nonce) else 'PRODUCTION_TICK: '
     try:print(prefix+json.dumps(boot(),sort_keys=True),flush=True)
     except Exception as exc:
-        if re.fullmatch('[a-f0-9]{40}',nonce):print('PRODUCTION_FIRST_TICK_FAILED '+nonce+' '+type(exc).__name__,flush=True)
+        if re.fullmatch('[a-f0-9]{40}',nonce):
+            # File basenames, line numbers and function names only; never
+            # exception messages, paths, locals, credentials or score content.
+            frames=traceback.extract_tb(exc.__traceback__)[-5:]
+            trace=','.join(f'{Path(f.filename).name}:{f.lineno}:{f.name}' for f in frames)
+            print('PRODUCTION_FIRST_TICK_FAILED '+nonce+' '+type(exc).__name__+' '+trace,flush=True)
         else:print('PRODUCTION_TICK_NOT_COMPLETED:',type(exc).__name__,flush=True)
         raise SystemExit(1) from None

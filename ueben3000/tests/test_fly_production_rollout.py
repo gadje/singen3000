@@ -1,12 +1,12 @@
 """Pure orchestration checks; no network, real credentials or authorized sources."""
 import unittest,os
 from unittest.mock import patch
-from fly_production_rollout import expected_config,provision_key,result_valid,PRIOR,KEY,EXPECTED_ACTIVATION,main,FRONT,MEMBER_SCOPE,ROLES
+from fly_production_rollout import expected_config,provision_key,result_valid,PRIOR,KEY,EXPECTED_ACTIVATION,main,FRONT,PRIVATE,MEMBER_SCOPE,ROLES
 class Rollout(unittest.TestCase):
  def test_single_schedule_and_explicit_cutover(self):
   old={'image':'prior','env':{'SAFE':'retained'},'mounts':[{'volume':'technical'}]};image='registry.fly.io/ueben3000-renderer@sha256:'+'1'*64
   first=expected_config(old,image,'technical manifest','2'*40);armed=expected_config(old,image,'technical manifest',schedule='hourly')
-  self.assertNotIn('schedule',first);self.assertEqual(first['env']['UEBEN_PRODUCTION_FIRST_NONCE'],'2'*40);self.assertEqual(armed['schedule'],'hourly');self.assertNotIn('UEBEN_PRODUCTION_FIRST_NONCE',armed['env']);self.assertEqual(armed['env']['UEBEN_PRODUCTION_ACTIVATION_SHA'],EXPECTED_ACTIVATION);self.assertEqual(armed['mounts'],old['mounts']);self.assertEqual(old['env'],{'SAFE':'retained'})
+  self.assertNotIn('schedule',first);self.assertEqual(first['env']['UEBEN_PRODUCTION_FIRST_NONCE'],'2'*40);self.assertEqual(armed['schedule'],'hourly');self.assertNotIn('UEBEN_PRODUCTION_FIRST_NONCE',armed['env']);self.assertEqual(armed['env']['UEBEN_PRODUCTION_ACTIVATION_SHA'],EXPECTED_ACTIVATION);self.assertEqual(armed['env']['UEBEN_PREVIEW_ORIGIN'],PRIVATE);self.assertEqual(armed['mounts'],old['mounts']);self.assertEqual(old['env'],{'SAFE':'retained'})
  def test_add_one_key_preserve_existing_and_refuse_overwrite(self):
   calls=[];prior={k:'digest-'+str(i) for i,k in enumerate(sorted(PRIOR))};after={**prior,KEY:'newdigest'}
   def api(method,path,body=None):

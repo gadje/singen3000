@@ -44,7 +44,7 @@ def provision_key(api_call,raw):
 def expected_config(prior,image,raw,nonce=None,schedule=None):
  need(re.fullmatch(r'registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}',image),'Exact code-only image required')
  need(schedule in (None,'hourly') and (nonce is None or re.fullmatch('[a-f0-9]{40}',nonce)),'Invalid schedule/nonce')
- env={**(prior.get('env') or {}),'UEBEN_PRODUCTION_ACTIVATION':raw,'UEBEN_PRODUCTION_ACTIVATION_SHA':EXPECTED_ACTIVATION,'UEBEN_PRODUCTION_ENABLED':'verified-cutover','UEBEN_PUBLISH_ORIGIN':MEMBER}
+ env={**(prior.get('env') or {}),'UEBEN_PRODUCTION_ACTIVATION':raw,'UEBEN_PRODUCTION_ACTIVATION_SHA':EXPECTED_ACTIVATION,'UEBEN_PRODUCTION_ENABLED':'verified-cutover','UEBEN_PUBLISH_ORIGIN':MEMBER,'UEBEN_PREVIEW_ORIGIN':PRIVATE}
  env.pop('UEBEN_PRODUCTION_FIRST_NONCE',None)
  if nonce:env['UEBEN_PRODUCTION_FIRST_NONCE']=nonce
  cfg={**prior,'image':image,'files':[],'env':env}
@@ -90,12 +90,17 @@ def main():
  need(len(ms)==len(vs)==1 and ms[0]['id']==MID and vs[0]['id']==VID,'Unexpected app resources')
  v=api('GET','/volumes/'+VID);need(v.get('encrypted') is True and v.get('size_gb')==10 and v.get('attached_machine_id')==MID,'Wrong encrypted volume')
  before=machine();prior=verify(before);need(before.get('state')=='stopped' and not prior.get('files') and (before.get('image_ref')or{}).get('digest')==OLD_IMAGE.split('@')[1],'Expected stopped original worker')
- version,secret_digests=provision_key(api,os.environ.get(KEY,''));print('PRODUCTION_API_KEY_STAGED: existing app secret digests unchanged; approved budget enforced in guest',flush=True)
+ if os.environ.get('UEBEN_ROLLOUT_KEY_ALREADY_STAGED')=='verified-prior-write':
+  version=None;secret_digests=metadata(api('GET','/secrets'));need(set(secret_digests)==PRIOR|{KEY},'Previously staged key or prior roles differ')
+  print('PRODUCTION_API_KEY_RECONCILED: existing approved key retained, no repeat write.',flush=True)
+ else:
+  version,secret_digests=provision_key(api,os.environ.get(KEY,''));print('PRODUCTION_API_KEY_STAGED: existing app secret digests unchanged; approved budget enforced in guest',flush=True)
+ version_arg={} if version is None else {'min_secrets_version':version}
  current=machine();need(current.get('version')==before.get('version') and current.get('state')=='stopped' and verify(current)==prior,'Concurrent worker change; reconcile')
  first=expected_config(prior,image,raw,nonce);armed=expected_config(prior,image,raw,schedule='hourly');attempted=False;success=False
  try:
   attempted=True
-  api('POST','/machines/'+MID,{'config':first,'skip_launch':True,'current_version':current['version'],'min_secrets_version':version})
+  api('POST','/machines/'+MID,{'config':first,'skip_launch':True,'current_version':current['version'],**version_arg})
   staged=wait_config(first,image,{'stopped','created'});api('POST','/machines/'+MID+'/start')
   end=time.monotonic()+1500;receipt=None;prefix='PRODUCTION_FIRST_TICK '+nonce+' '
   while time.monotonic()<end:
@@ -104,13 +109,16 @@ def main():
    if logs.returncode==0:
     for line in logs.stdout.splitlines():
      if prefix in line:receipt=result_valid(json.loads(line.split(prefix,1)[1]));break
-     if 'PRODUCTION_FIRST_TICK_FAILED '+nonce+' ' in line:raise RuntimeError('First guest tick failed: '+line.split('PRODUCTION_FIRST_TICK_FAILED '+nonce+' ',1)[1].split()[0])
+     if 'PRODUCTION_FIRST_TICK_FAILED '+nonce+' ' in line:
+      d=line.split('PRODUCTION_FIRST_TICK_FAILED '+nonce+' ',1)[1].strip()
+      if re.fullmatch('[A-Za-z0-9_<>:., -]{1,300}',d):print('PRODUCTION_FIRST_TICK_DIAGNOSTIC:',d,flush=True)
+      raise RuntimeError('First guest tick failed')
    if receipt is not None:break
    time.sleep(10)
   need(receipt is not None,'No exact first-tick receipt; reconcile before arming')
   print('PRODUCTION_FIRST_TICK_VERIFIED:',json.dumps(receipt,sort_keys=True),flush=True)
   stopped=wait_config(first,image,{'stopped','created'},120)
-  api('POST','/machines/'+MID,{'config':armed,'skip_launch':True,'current_version':stopped['version'],'min_secrets_version':version})
+  api('POST','/machines/'+MID,{'config':armed,'skip_launch':True,'current_version':stopped['version'],**version_arg})
   scheduled=wait_config(armed,image,{'stopped','created','starting','started'},120)
   need(metadata(api('GET','/secrets'))==secret_digests,'Secret metadata changed after rollout')
   success=True;print('PRODUCTION_SCHEDULE_ARMED: one existing Fly Machine, hourly boot; durable 2-source/5-hour fence; encrypted volume and approved caps retained.',flush=True)
@@ -123,8 +131,16 @@ def main():
     current_cfg=current.get('config') or {};which=armed if current_cfg.get('schedule')=='hourly' else first;verify_config(current,which,image)
     if current.get('state') not in ('stopped','created'):
      subprocess.run(['flyctl','machine','stop',MID,'-a',APP],check=True,timeout=90,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=fly_cli_env());current=wait_config(which,image,{'stopped'},90)
-    api('POST','/machines/'+MID,{'config':{**prior,'image':OLD_IMAGE,'files':[]},'skip_launch':True,'current_version':current['version'],'min_secrets_version':version})
-    clean=machine();need(clean.get('state') in ('stopped','created') and verify(clean)==prior and (clean.get('image_ref')or{}).get('digest')==OLD_IMAGE.split('@')[1],'Production rollback state not verified')
+    api('POST','/machines/'+MID,{'config':{**prior,'image':OLD_IMAGE,'files':[]},'skip_launch':True,'current_version':current['version'],**version_arg})
+    end=time.monotonic()+180;restored=False
+    while time.monotonic()<end:
+     clean=machine()
+     if clean.get('state') in ('stopped','created') and (clean.get('image_ref')or{}).get('digest')==OLD_IMAGE.split('@')[1]:
+      try:restored=verify(clean)==prior
+      except RuntimeError:restored=False
+      if restored:break
+     time.sleep(3)
+    need(restored,'Production rollback state not verified')
    need(metadata(api('GET','/secrets'))==secret_digests,'Secret metadata changed; reconcile')
    print('PRODUCTION_SCHEDULE_NOT_ARMED: original stopped configuration; durable ledger/volume and staged key retained.',flush=True)
 if __name__=='__main__':main()
