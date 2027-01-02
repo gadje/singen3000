@@ -1,7 +1,7 @@
 """Technical source fixtures only; no real user score, network, or provider."""
 import unittest
 from unittest.mock import patch
-from ingress_controller import run
+from ingress_controller import run,run_locked
 from worker import exclusive
 from test_scheduled_intake import Scheduled
 from test_upload_intake_client import Reader
@@ -38,6 +38,11 @@ class CombinedIngress(unittest.TestCase):
   # On a later pass the source remains held, not repeatedly acquired, and an
   # independently eligible Drive job can reserve the remaining ledger slot.
   r=self.start(True);self.assertEqual(r['upload']['planned'],0);self.assertEqual(r['drive']['acquired'],1);self.assertEqual(self.reader.reads,1)
+ def test_stale_drive_metadata_never_downloads_or_holds_new_drive_sources(self):
+  with exclusive(self.f.root/'pipeline-controller.lock'):
+   r=run_locked(self.p,self.s.db,CONFIG,None,self.reader,self.s.profile,allow_acquire=True,drive_ready=False)
+  self.assertEqual(r['upload']['acquired'],1);self.assertEqual(r['drive_status'],'deferred_stale_metadata');self.assertEqual(self.f.calls,[])
+  self.assertEqual(self.start(True)['drive']['acquired'],1)
  def test_exclusive_controller_lock(self):
   with exclusive(self.f.root/'pipeline-controller.lock'):
    with self.assertRaises(BlockingIOError):self.start(True)

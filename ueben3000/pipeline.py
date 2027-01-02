@@ -127,6 +127,12 @@ class Pipeline:
             maximum_micros INTEGER NOT NULL, actual_micros INTEGER, response_sha TEXT,
             created REAL NOT NULL, settled REAL,
             FOREIGN KEY(job,stage) REFERENCES pipeline_stage(job,stage));
+        CREATE TABLE IF NOT EXISTS api_external_receipts(
+            ledger_scope_sha TEXT PRIMARY KEY, receipt_sha TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS api_external_reservations(
+            request_key TEXT PRIMARY KEY, ledger_scope_sha TEXT NOT NULL REFERENCES api_external_receipts(ledger_scope_sha),
+            source_sha TEXT NOT NULL, month TEXT NOT NULL, maximum_micros INTEGER NOT NULL,
+            actual_micros INTEGER, response_sha TEXT);
         CREATE TABLE IF NOT EXISTS pipeline_events(
             seq INTEGER PRIMARY KEY, job TEXT NOT NULL, stage TEXT,
             kind TEXT NOT NULL, time REAL NOT NULL, detail TEXT);
@@ -189,15 +195,18 @@ class Pipeline:
             scope["adapter_inputs"]=values
         return digest(scope)
 
-    def claim(self, *, lease_seconds=600, stages=None, scheduled=False):
+    def claim(self, *, lease_seconds=600, stages=None, scheduled=False, job_ids=None):
         require(type(lease_seconds) is int and 10 <= lease_seconds <= 7200, "Invalid lease")
         require(type(scheduled) is bool,"Invalid scheduled admission flag")
         allowed = set(DAG if stages is None else stages)
         require(allowed <= set(DAG), "Unknown adapter")
+        require(job_ids is None or isinstance(job_ids,(set,list,tuple)) and all(ishash(j) for j in job_ids),"Invalid exact job selector")
+        selected=None if job_ids is None else set(job_ids)
         with tx(self.db):
             jobs=self.db.execute("SELECT id,source_sha FROM pipeline_jobs ORDER BY priority,created,id").fetchall()
             for j in jobs:
                 job=j["id"]
+                if selected is not None and job not in selected:continue
                 for stage in DAG:
                     if stage not in allowed: continue
                     row=self.stage(job,stage)
@@ -389,6 +398,16 @@ class Pipeline:
                 and scope.get("source_sha")==source and scope.get("private_render_permission") is True
                 and scope.get("allow_remote_transcription") is True,"Remote transcription not authorized for this source")
 
+    def _api_spending(self, month, source):
+        external="SELECT COALESCE(actual_micros,maximum_micros) AS amount,month,source_sha FROM api_external_reservations"
+        local="SELECT COALESCE(actual_micros,maximum_micros) AS amount,month,source_sha FROM api_reservation"
+        union=local+" UNION ALL "+external
+        spent=self.db.execute("SELECT COALESCE(SUM(amount),0) FROM ("+union+") WHERE month=?",(month,)).fetchone()[0]
+        per_score=self.db.execute("SELECT COALESCE(SUM(amount),0) FROM ("+union+") WHERE source_sha=?",(source,)).fetchone()[0]
+        return spent,per_score
+    def _api_request_seen(self,request_key):
+        return self.db.execute("SELECT 1 FROM api_reservation WHERE request_key=? UNION ALL SELECT 1 FROM api_external_reservations WHERE request_key=?",(request_key,request_key)).fetchone() is not None
+
     def api_preflight(self, job, stage, token, request_key, source_sha):
         # Before even sending private input to the provider's token counter.
         require(stage in {"layout","transcribe","verify"} and ishash(request_key) and ishash(source_sha),"Invalid paid scope")
@@ -401,8 +420,11 @@ class Pipeline:
             policy=self.db.execute("SELECT * FROM api_budget WHERE month=?",(month,)).fetchone()
             require(policy is not None and policy["monthly_micros"]>0 and policy["default_score_micros"]>0,
                     "No authorized application budget this month")
-            require(self.db.execute("SELECT 1 FROM api_reservation WHERE request_key=?",(request_key,)).fetchone() is None,
+            require(not self._api_request_seen(request_key),
                     "Request already reserved; retrieve or reconcile instead of replaying")
+            spent,score=self._api_spending(month,source)
+            if spent>=policy["monthly_micros"] or score>=policy["default_score_micros"]:
+                raise BudgetInsufficient("Budget insufficient")
 
     def reserve_api(self, job, stage, token, request_key, maximum_micros):
         # The adapter derives request_key from immutable source/crop hashes,
@@ -417,12 +439,9 @@ class Pipeline:
             source=self.db.execute("SELECT source_sha FROM pipeline_jobs WHERE id=?",(job,)).fetchone()[0]
             policy=self.db.execute("SELECT * FROM api_budget WHERE month=?",(month,)).fetchone()
             require(policy is not None,"No authorized application budget this month")
-            require(self.db.execute("SELECT 1 FROM api_reservation WHERE request_key=?",(request_key,)).fetchone() is None,
+            require(not self._api_request_seen(request_key),
                     "Request already reserved; reconcile, never replay")
-            spent=self.db.execute("""SELECT COALESCE(SUM(COALESCE(actual_micros,maximum_micros)),0)
-                    FROM api_reservation WHERE month=?""",(month,)).fetchone()[0]
-            score=self.db.execute("""SELECT COALESCE(SUM(COALESCE(actual_micros,maximum_micros)),0)
-                    FROM api_reservation WHERE source_sha=?""",(source,)).fetchone()[0]
+            spent,score=self._api_spending(month,source)
             if spent+maximum_micros>policy["monthly_micros"] or score+maximum_micros>policy["default_score_micros"]:
                 raise BudgetInsufficient("Budget insufficient")
             self.db.execute("INSERT INTO api_reservation VALUES(?,?,?,?,?,?,NULL,NULL,?,NULL)",

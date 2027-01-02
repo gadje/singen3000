@@ -129,12 +129,12 @@ class Runner:
             return self.publisher.publish(p,c,json.loads(p.artifact(i['target_sha']).read_text()))
         if s=='live_verify':return self.publisher.live_verify(p,c)
         raise ValueError('Adapter is not enabled')
-    def run_one(self,stages=None):
+    def run_one(self,stages=None,*,job_ids=None):
         p=self.p;allowed={'source','rights','layout','transcribe','verify','compile','display','render','audio_qa','package'}
         if self.preview_client is not None and self.playback_probe is not None:allowed.add('stage_player')
         if self.publisher is not None:allowed.update(('publish','live_verify'))
         p.expire()
-        c=p.claim(stages=allowed if stages is None else allowed&set(stages),lease_seconds=180,scheduled=True)
+        c=p.claim(stages=allowed if stages is None else allowed&set(stages),lease_seconds=180,scheduled=True,job_ids=job_ids)
         if c is None:return None
         try:
             with heartbeat(p,c):self.dispatch(c)

@@ -112,3 +112,33 @@ The actual owner decision is only needed after independent remaining gates are
 ready: review the chosen real scope, destination, rights, operational budget,
 and explicit scheduler/publication cutover. Provisional values can exercise
 all safe paths now, never masquerade as real permissions or credentials.
+
+## Inactive production-controller composition
+
+`production_controller.run` now joins the exact scoped member clients, proven
+Drive ownership refresh, upload/Drive ingress and stage executor under one
+exclusive controller lock. A stale Drive listing defers new Drive downloads
+without touching upload priority or already admitted work. Publisher processing
+is restricted to exact prepared targets; known private-only jobs never transfer.
+Ordinary authorized Drive/upload targets derive from the retained exact source
+identity and protected member slot, not a mutable secret or display title; a
+legacy Library source without an exact filename remains held. A prior incomplete
+canonical revision must reconcile before another revision starts. Interrupted
+publication/readback and member-slot approval use the original durable intents;
+readback failure rolls back/suspends the candidate. Job selectors retain the
+rolling two-source admission fence.
+
+`budget_bridge` imports immutable opaque cost records from the known isolated
+acceptance ledger before any new paid provider is constructed; unsettled calls
+retain their maximum reserved cost and duplicate requests cannot be replayed.
+An independently locked receipt is mandatory, including the actual previous
+trial's debit. An authorized monthly budget cannot silently overwrite a different
+existing policy. No real budget or scheduler is enabled by these code changes.
+
+The controller has deliberately **no active CLI, schedule or deployed activation
+manifest**. The protected hosted service credential preflight from the actual
+Fly guest passed; it is not the final live route activation. Before enabling
+actual routes and wiring the schedule, obtain owner approval of the concrete
+operating policy, retain the previous member gate and rollback, verify deployed
+active route behavior and exact scope locks, and prove only one scheduler can
+acquire production work.

@@ -8,7 +8,7 @@ class VisibilityProof(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.p=Pipeline(Path(self.tmp.name));self.source='a'*64;self.job=self.p.register(self.source,'b'*64)[0];self.origin='https://member.example.invalid';self.staging='https://preview.example.invalid';self.audio=[{'part':0,'bytes':100,'sha256':'c'*64}]
  def tearDown(self):self.p.close();self.tmp.cleanup()
- def fill(self,distribution=True,stop_before_live=False,wrong_readback=False,manifest_bytes=None):
+ def fill(self,distribution=True,stop_before_live=False,wrong_readback=False,manifest_bytes=None,stop_before_publish=False):
   p=self.p;j=self.job;source=self.source
   def artifact(d):return p.put_artifact(encoded(d))
   def complete(stage,d):
@@ -22,6 +22,7 @@ class VisibilityProof(unittest.TestCase):
   readback={'format':'ueben-preview-readback-1','origin':self.staging,'source':source,'package':self.package,'audio':self.audio,'access_isolated':True}
   ctrl={'format':'ueben-preview-controls-1','origin':self.staging,'source':source,'package':self.package,'controls':{k:True for k in CONTROLS}}
   self.preview=complete('stage_player',{'format':'ueben-pipeline-stage-player-1','package_sha':digest(pkg),'readback':readback,'controls':ctrl})
+  if stop_before_publish:return
   intent=artifact({'format':'ueben-publication-intent-1','source':source,'package':self.package,'origin':self.origin,'previous':None,'revision':'d'*64,'filename':'original technical fixture.pdf'})
   pub={'format':'ueben-pipeline-publication-1','intent_sha':intent,'package_sha':digest(pkg),'receipt':{'ok':True,'state':'Published','sha256':source,'payload_sha256':self.package}};self.pub=complete('publish',pub)
   if not stop_before_live:
