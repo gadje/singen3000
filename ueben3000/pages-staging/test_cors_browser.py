@@ -21,5 +21,5 @@ class CorsBrowser(unittest.TestCase):
     # CORS guard refuse private requests; frontend mount cannot mint a token.
     page.goto(url.replace('127.0.0.1','localhost'));page.locator('#password').fill('fixture-member');page.get_by_role('button',name='Unlock').click();expect(page.locator('#status')).to_have_text('Denied');expect(page.locator('#catalogue')).to_have_text('')
     browser.close()
-  finally:proc.terminate();proc.wait(timeout=10)
+  finally:proc.terminate();proc.wait(timeout=10);proc.stdout.close()
 if __name__=='__main__':unittest.main()
