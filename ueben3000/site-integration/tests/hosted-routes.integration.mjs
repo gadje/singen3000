@@ -29,6 +29,11 @@ test('platform client requires trusted runtime metadata, no forwarded or identit
  const good={...env,...fakeStorage};
  const r=direct('/v1/session',{Origin:front,'CF-Connecting-IP':'203.0.113.1','X-Forwarded-For':'203.0.113.2','OAI-Authenticated-User-Id':'spoof','Content-Type':'application/json'},'POST','{"password":"fake choir password"}');
  assert.equal(trustedCloudflareClient(r),null);assert.equal((await hostedRoutes(r,good)).status,403);
+ const verified={...good,UEBEN_HOSTED_INGRESS_MODE:'sites-edge-verified',UEBEN_HOSTED_INGRESS_SHA:hex(),UEBEN_HOSTED_INGRESS_DEPLOYMENT_SHA:deploy};
+ assert.equal(trustedCloudflareClient(r,verified),'cf:203.0.113.1');
+ assert.equal(trustedCloudflareClient(r,{...verified,UEBEN_HOSTED_INGRESS_SHA:undefined}),null);
+ assert.equal(trustedCloudflareClient(r,{...verified,UEBEN_HOSTED_INGRESS_DEPLOYMENT_SHA:hex()}),null);
+ assert.equal(trustedCloudflareClient(r,{...verified,UEBEN_HOSTED_PLATFORM:'wrong'}),null);
  Object.defineProperty(r,'cf',{value:{colo:'BER'}});assert.equal(trustedCloudflareClient(r),'cf:203.0.113.1');
  for(const ip of ['203.0.113.256','01.1.1.1','203.0.113.1, 203.0.113.2','not-an-ip','1:2:3']){
   const q=direct('/v1/session',{'cf-connecting-ip':ip});Object.defineProperty(q,'cf',{value:{colo:'BER'}});assert.equal(trustedCloudflareClient(q),null);

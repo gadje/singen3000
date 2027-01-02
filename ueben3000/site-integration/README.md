@@ -108,11 +108,17 @@ Hosted mode requires exact HTTPS page/API origins, dedicated separate secrets,
 the actual owner recovery public-key pin and deployment scope, stable member
 slot mode, and an independently locked real cutover receipt configured only by
 the authorized operator. A placeholder receipt is not production permission.
-The Cloudflare adapter uses runtime-provided `request.cf.colo` and sanitized
-`CF-Connecting-IP` for the rate-limit identity. A browser-supplied forwarding or
-identity header is never a substitute. Login fails closed without the trusted
-ingress metadata; actual deployment must recheck the platform property and
-spoof rejection before activation. Hosted review-recovery has a distinct
+The Cloudflare adapter prefers runtime-provided `request.cf.colo` and sanitized
+`CF-Connecting-IP` for the rate-limit identity. The actual Sites dispatch
+fixture omitted runtime colo but rejected direct `CF-Connecting-IP` spoofing;
+forwarded/user-id spoof attempts did not alter the edge identity. A separate
+`sites-edge-verified` mode requires an independently locked ingress-probe SHA
+bound to the exact deployment; it cannot be enabled by an incoming header. A
+browser-supplied forwarding or identity header is never a substitute. Without
+trusted runtime metadata or that verified deployment-scoped pin, login fails
+closed. The revised adapter passed actual external HTTPS login, CORS, role
+and revocation checks in the separate synthetic fixture; the real deployment
+must independently recheck the platform property and spoof rejection. Hosted review-recovery has a distinct
 machine-only role and origin check; ordinary rendering does not require the
 owner signing key. Existing stage roles and legacy routes remain unchanged.
 

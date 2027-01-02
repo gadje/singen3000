@@ -79,7 +79,7 @@ export async function memberApi(req,env,{localSynthetic=false,hosted=false,trust
  const u=new URL(req.url),requestOrigin=req.headers.get('origin');const basic={'Cache-Control':'private, no-store','Vary':'Origin','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex'};
  const synthetic=localSynthetic&&env.UEBEN_MEMBER_API_MODE==='synthetic-local';
  const production=hostedAllowed(req,env,hosted)&&!localSynthetic;
- if(production)trustedClientId=trustedCloudflareClient(req);
+ if(production)trustedClientId=trustedCloudflareClient(req,env);
  if((!synthetic&&!production)||!front||!back||front===back||u.origin!==back||requestOrigin!==front)return new Response(null,{status:403,headers:basic});
  const headers={...basic,'Access-Control-Allow-Origin':front};const response=(status,body=null,more={})=>body===null?new Response(null,{status,headers:{...headers,...more}}):Response.json(body,{status,headers:{...headers,...more}});
  const path=u.pathname;const methods=routeMethods[path];if(!methods)return response(404);

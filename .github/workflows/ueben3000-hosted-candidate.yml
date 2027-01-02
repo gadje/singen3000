@@ -31,7 +31,7 @@ jobs:
             dirname "$(command -v node)" >> "$GITHUB_PATH"
           fi
           npm ci --no-audit --no-fund
-      - name: Exact hosted activation and synthetic rollback regressions
+      - name: Exact hosted activation, verified edge receipt and rollback regressions
         working-directory: ueben3000/site-integration
         run: node --test tests/hosted-routes.integration.mjs tests/member-api.integration.mjs tests/member-upload.integration.mjs tests/member-visibility.integration.mjs tests/queue-publish.test.mjs tests/review-relay.integration.mjs
       - name: Isolated Chromium verification

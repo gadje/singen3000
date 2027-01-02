@@ -16,7 +16,7 @@ export async function hostedRoutes(request,env){
  if(browser.has(path)){
   // An exact origin is necessary, but it does not authenticate network clients.
   if(request.headers.get('origin')!==policy.front)return denied();
-  const client=trustedCloudflareClient(request);
+  const client=trustedCloudflareClient(request,env);
   if(path==='/v1/session'&&request.method==='POST'&&!client)return denied();
   return memberApi(request,env,{hosted:true,trustedClientId:client});
  }
