@@ -5,7 +5,7 @@ The manifest is stable configuration/evidence digests only, not queue IDs or
 secrets. Scope/environment lock is set by the actual transition operator only
 after genuine owner approval and verified deployment/scheduler prerequisites.
 """
-import json,os,signal
+import json,os,signal,re
 from pathlib import Path
 from pipeline import require,digest,ishash
 from production_controller import run,authorize
@@ -37,7 +37,10 @@ def boot(root=Path('/data')):
     result=run(root,a['plan'],a['receipts'],a['receipt_locks'],member_raw=member,stage_raw=stage,drive_raw=drive,drive_identity_raw=os.environ.get('UEBEN_DRIVE_SERVICE_ACCOUNT',''),locked_plan_sha=a['plan_sha'],locked_deployment_sha=a['deployment_sha'],prior_scope_sha=a['prior_scope_sha'],locked_prior_cost_sha=a['prior_cost_sha'],limit=32)
     return result
 if __name__=='__main__':
-    try:print('PRODUCTION_TICK:',json.dumps(boot(),sort_keys=True),flush=True)
+    nonce=os.environ.get('UEBEN_PRODUCTION_FIRST_NONCE','')
+    prefix='PRODUCTION_FIRST_TICK '+nonce+' ' if re.fullmatch('[a-f0-9]{40}',nonce) else 'PRODUCTION_TICK: '
+    try:print(prefix+json.dumps(boot(),sort_keys=True),flush=True)
     except Exception as exc:
-        print('PRODUCTION_TICK_NOT_COMPLETED:',type(exc).__name__,flush=True)
+        if re.fullmatch('[a-f0-9]{40}',nonce):print('PRODUCTION_FIRST_TICK_FAILED '+nonce+' '+type(exc).__name__,flush=True)
+        else:print('PRODUCTION_TICK_NOT_COMPLETED:',type(exc).__name__,flush=True)
         raise SystemExit(1) from None

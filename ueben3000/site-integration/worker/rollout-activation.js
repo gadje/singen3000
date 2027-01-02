@@ -12,8 +12,12 @@ export async function rolloutActivation(req,env){
  const u=new URL(req.url);
  if(req.method!=='GET'||u.pathname!=='/worker-rollout-activation'||u.search||req.headers.has('origin')||u.origin!==httpsOrigin(env.UEBEN_RECOVERY_ORIGIN)||await role(req,env)!=='worker')return fail(403);
  if(env.UEBEN_PRODUCTION_MANIFEST_READY!=='1')return fail(404);
- const raw=env.UEBEN_PRODUCTION_ACTIVATION,lock=env.UEBEN_PRODUCTION_ACTIVATION_SHA;
- if(typeof raw!=='string'||raw.length>65536||!HEX.test(lock||'')||await sha(enc.encode(raw))!==lock)return fail(409);
+ const first=env.UEBEN_PRODUCTION_ACTIVATION_1,second=env.UEBEN_PRODUCTION_ACTIVATION_2,lock=env.UEBEN_PRODUCTION_ACTIVATION_SHA;
+ // Sites text bindings are limited to approximately 5 kB each. Two fixed
+ // private fragments reconstruct the same independently locked manifest.
+ if(typeof first!=='string'||typeof second!=='string'||!first||!second||enc.encode(first).length>4800||enc.encode(second).length>4800)return fail(409);
+ const raw=first+second;
+ if(!HEX.test(lock||'')||await sha(enc.encode(raw))!==lock)return fail(409);
  try{const a=JSON.parse(raw);if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).sort().join(',')!==fields||a.format!=='ueben-production-activation-1'||!HEX.test(a.plan_sha||'')||!HEX.test(a.deployment_sha||'')||a.plan?.mode!=='production_candidate')return fail(409)}catch{return fail(409)}
  return new Response(raw,{headers:{...h,'Content-Type':'application/json','X-Activation-SHA256':lock}});
 }
