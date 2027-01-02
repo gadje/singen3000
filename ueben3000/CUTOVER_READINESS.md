@@ -21,7 +21,18 @@ actual read-only Drive identity/owner mapping have also passed private tests.
   rather than downloaded again; uncertain acquisition stays held. Already
   published records remain held in metadata and use the separately verified
   refresh/history route; do not silently widen ownership or fetch a new edition.
-  Seven original technical fixture tests pass. No automatic live entrypoint.
+  Seven original technical fixture tests pass. The separate `ingress_controller.py`
+  composes the owner-filtered Drive and exact protected upload adapters under
+  the stage controller's same exclusive lock. Registered refresh jobs reserve
+  capacity; queued members' uploads precede eligible new Drive downloads.
+  Acquisition attempts (even held failures) and durable jobs bound each pass.
+  If upload priority is unknown, defer new Drive acquisition; already admitted
+  work remains independently runnable. An interrupted or uncertain upload is
+  held, not repeatedly downloaded. The worker-only receipt endpoint binds
+  exact PDF bytes and acknowledgement to the admitted job, without granting
+  private-render or distribution rights. Seven combined synthetic tests pass,
+  including actual stage claims and separate rights holds. No automatic live
+  entrypoint.
 - **Private review reliability**: existing encrypted outbox/role separation,
   exact recipient public key and immutable offer/correction are verified.
   A transient assistant computer can disappear; do not depend on its local
