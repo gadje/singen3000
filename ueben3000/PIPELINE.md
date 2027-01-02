@@ -427,3 +427,21 @@ voices still require source-bound scope evidence before extending the
 voice map; never assume missing music is silence or flatten a second line.
 No-paid continuations do not initiate scans; the budget gate, tie continuity,
 independent exact source review and publication gates remain mandatory.
+
+#### Whole-source independent-voice metadata review contract
+
+`independent_scope.py` is a no-provider source-review helper. Starting from the
+exact existing `ueben-independent-voice-scope-request-1` artifact, the review
+adapter can supply two distinct, externally locked independent source readings
+of every affected staff/bar on **all original systems**, including explicit
+single-line or shared-rhythm observations where no independently timed lane
+exists. The helper validates layout, source, original crop and cell identities,
+complete coverage, two independent reading IDs and exact retained SHA values.
+It proposes all active bars at once, or returns exact disputed cells/roles for
+localized reread. If a pair cannot confirm the original independent-voice trigger
+it stays held rather than treating the staff as monophonic. No note data is
+inferred or modified. A proposal is not an approval: only the separate exact
+reviewed part mapping and source-scope review may produce the existing initial
+polyphony plan; existing scopes still require the monotonic extension gate and
+exact affected-system correction. This is a no-provider contract for the
+review worker, not new paid metadata calls or code that grants publication.
