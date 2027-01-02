@@ -38,6 +38,10 @@ jobs:
         working-directory: ueben3000
         env: {PYTHONPATH: ".:runtime:tests"}
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          command -v pdfinfo
+          command -v pdftoppm
           python3 -m venv "$RUNNER_TEMP/hosted-venv"
           "$RUNNER_TEMP/hosted-venv/bin/pip" install cryptography==50.0.0 reportlab==4.4.10 numpy==2.3.5 scipy==1.17.0 Pillow==13.0.0 PyYAML==6.0.3
           "$RUNNER_TEMP/hosted-venv/bin/python" -m unittest -v tests/test_hosted_services.py tests/test_member_visibility_client.py tests/test_review_recovery.py tests/test_production_controller.py tests/test_budget_bridge.py tests/test_ingress_controller.py tests/test_pipeline.py tests/test_gpt_pipeline_provider.py tests/test_pipeline_runner.py
