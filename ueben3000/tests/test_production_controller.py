@@ -2,7 +2,7 @@
 import json,unittest,os
 from types import SimpleNamespace
 from unittest.mock import patch,Mock
-from production_controller import authorize,prepare_targets,publication_tick,install_budget,provider_factory
+from production_controller import authorize,prepare_targets,publication_tick,install_budget,provider_factory,prepare_budget_policy
 from pipeline import digest
 from pipeline_runner import get_inputs
 from test_member_visibility import VisibilityProof
@@ -40,6 +40,12 @@ class Controller(unittest.TestCase):
   with patch('production_controller.snapshot_external') as snapshot,patch('production_controller.OpenAIProvider') as provider:
    self.assertIsNone(install_budget(f.p,f.p.root,{'allow_paid':False},prior_scope_sha=None,locked_prior_cost_sha=None));snapshot.assert_not_called();self.assertIsNone(provider_factory({'allow_paid':False})(f.p,{}));provider.assert_not_called()
    with self.assertRaises(ValueError):install_budget(f.p,f.p.root,{'allow_paid':True},prior_scope_sha=None,locked_prior_cost_sha=None)
+ def test_invalid_prior_debit_holds_paid_only_and_keeps_plan_unmodified(self):
+  p={'allow_paid':True,'monthly_micros':5000000,'per_source_micros':2000000,'allow_publish':True}
+  with patch('production_controller.install_budget',side_effect=ValueError('prior debit changed')),patch('production_controller.OpenAIProvider') as provider:
+   month,effective,status=prepare_budget_policy(None,None,p,prior_scope_sha='a'*64,locked_prior_cost_sha='b'*64)
+   self.assertIsNone(month);self.assertEqual(status,'held');self.assertFalse(effective['allow_paid']);self.assertTrue(effective['allow_publish']);self.assertTrue(p['allow_paid'])
+   self.assertIsNone(provider_factory(effective)(None,{}));provider.assert_not_called()
  def test_exact_live_verification_resumes_member_slot(self):
   f=VisibilityProof();f.setUp();self.addCleanup(f.tearDown);f.origin='http://127.0.0.1:8899';f.staging='http://127.0.0.1:8898';f.fill();client=FixtureClient(f.origin);reader=FixtureReader(f.origin);runner=Mock();runner.run_one.return_value=None
   v=publication_tick(f.p,runner,None,SimpleNamespace(backend=f.origin),client,reader);self.assertEqual(v,{'member_verified':1});self.assertEqual(client.approvals,1);self.assertEqual(publication_tick(f.p,runner,None,SimpleNamespace(backend=f.origin),client,reader),{});self.assertEqual(client.approvals,1)

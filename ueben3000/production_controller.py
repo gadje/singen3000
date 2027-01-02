@@ -6,7 +6,7 @@ provisioning credentials does not activate it. All effects share the existing
 exclusive durable controller lock. Private work can continue on independent
 jobs when an acquisition, review, publication or budget is held.
 """
-import contextlib,datetime,json,os,tempfile
+import contextlib,datetime,json,os,sqlite3,tempfile
 from collections import Counter
 from pathlib import Path
 from pipeline import Pipeline,require,ishash,digest
@@ -55,6 +55,18 @@ def install_budget(p,root,plan,*,prior_scope_sha,locked_prior_cost_sha):
     require(row is None or tuple(row)==limits,'Existing approved budget differs; reconcile rather than overwrite')
     if row is None:p.set_budget(month,*limits)
     return month
+
+
+def prepare_budget_policy(p,root,plan,*,prior_scope_sha,locked_prior_cost_sha):
+    """An accounting failure disables only paid routes and remains visible."""
+    try:
+        month=install_budget(p,root,plan,prior_scope_sha=prior_scope_sha,locked_prior_cost_sha=locked_prior_cost_sha)
+        status='disabled' if month is None else 'ready' if os.environ.get('OPENAI_API_KEY') else 'provider_unavailable'
+        return month,plan,status
+    except (ValueError,RuntimeError,OSError,sqlite3.Error):
+        # Never charge against a reset/missing historical debit. Keep verified
+        # reuse, independent rendering and exact publication available.
+        return None,{**plan,'allow_paid':False},'held'
 
 
 def provider_factory(plan):
@@ -156,11 +168,13 @@ def run(root,plan,receipts,locks,*,member_raw,stage_raw,drive_raw,drive_identity
     cfg=parse(stage_raw);root=Path(root);require(root.is_dir() and not root.is_symlink() and type(limit) is int and 1<=limit<=32,'Bounded private controller scope required')
     key=root/'review-worker-private'/'history-bootstrap-private.pem';require(key.is_file() and not key.is_symlink() and key.stat().st_mode&0o077==0,'Persistent worker review recipient missing')
     pem=key.read_bytes();require(pem.startswith(b'-----BEGIN PRIVATE KEY-----'),'Unexpected private key')
-    with exclusive(root/'pipeline-controller.lock'),contextlib.closing(Pipeline(root/'pipeline')) as p,contextlib.closing(connect(root/'drive-intake')) as d,contextlib.closing(DriveIdentity(drive_identity_raw)) as identity:
-        month=install_budget(p,root,plan,prior_scope_sha=prior_scope_sha,locked_prior_cost_sha=locked_prior_cost_sha)
-        drive=DriveReader(identity.token);upload=UploadIntake(scope.backend,scope.token('upload_intake'))
-        try:refresh(d,config(drive_raw),drive);metadata='checked'
-        except (ValueError,RuntimeError,OSError):metadata='unavailable'
+    with exclusive(root/'pipeline-controller.lock'),contextlib.closing(Pipeline(root/'pipeline')) as p,contextlib.closing(connect(root/'drive-intake')) as d,contextlib.ExitStack() as exits:
+        month,effective_plan,budget_status=prepare_budget_policy(p,root,plan,prior_scope_sha=prior_scope_sha,locked_prior_cost_sha=locked_prior_cost_sha)
+        drive=None;upload=UploadIntake(scope.backend,scope.token('upload_intake'))
+        try:
+            identity=exits.enter_context(contextlib.closing(DriveIdentity(drive_identity_raw)))
+            drive=DriveReader(identity.token);refresh(d,config(drive_raw),drive);metadata='checked'
+        except (ValueError,RuntimeError,OSError,ImportError,sqlite3.Error):metadata='unavailable'
         # A stale metadata listing cannot admit new Drive sources; upload
         # and already admitted stages remain independent.
         ingress=run_locked(p,d,drive_raw,drive,upload,plan['profile_sha'],allow_acquire=True,drive_ready=metadata=='checked')
@@ -169,8 +183,8 @@ def run(root,plan,receipts,locks,*,member_raw,stage_raw,drive_raw,drive_identity
         visibility=VisibilityClient(scope.backend,scope.token('member_approval'),hosted_scope=scope)
         member_read=MemberReadback(scope.backend,scope.frontend,hosted_scope=scope)
         publisher=Publisher(scope.backend,scope.token('publish'),SourceRegistrar(scope.backend,scope.token('source_register')),LiveReader(scope.backend,hosted_scope=scope),revision_client=RevisionPublisher(scope.backend,scope.token('revision')),enabled=True)
-        runner=Runner(p,root,provider_factory=provider_factory(plan),preview_client=preview,playback_probe=probe,publisher=publisher)
+        runner=Runner(p,root,provider_factory=provider_factory(effective_plan),preview_client=preview,playback_probe=probe,publisher=publisher)
         private=tick(p,runner,relay,cfg['dot_review_public_pem'].encode(),pem,limit=limit)
         publish=publication_tick(p,runner,d,scope,visibility,member_read,limit=min(8,limit))
         budget=None if month is None else p._api_spending(month,'0'*64)[0]
-        return {'metadata':metadata,'ingress':ingress,'private':private,'publication':publish,'monthly_reserved_micros':budget}
+        return {'metadata':metadata,'ingress':ingress,'private':private,'publication':publish,'monthly_reserved_micros':budget,'budget_status':budget_status}
