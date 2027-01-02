@@ -24,7 +24,7 @@ def fetch_activation(stage_raw,locked=EXPECTED_ACTIVATION):
  need(isinstance(s['review_worker'],str) and HEX.fullmatch(s['review_worker']) and isinstance(s['sites_dispatch'],str) and s['sites_dispatch'],'Missing private worker credential')
  url=PRIVATE+'/worker-rollout-activation'
  op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
- with op.open(urllib.request.Request(url,headers={'Authorization':'Bearer '+s['review_worker'],'OAI-Sites-Authorization':'Bearer '+s['sites_dispatch'],'Accept':'application/json'},method='GET'),timeout=30) as r:
+ with op.open(urllib.request.Request(url,headers={'Authorization':'Bearer '+s['review_worker'],'OAI-Sites-Authorization':'Bearer '+s['sites_dispatch'],'Accept':'application/json','User-Agent':'Ueben3000ActiveProbe/1.0'},method='GET'),timeout=30) as r:
   need(r.status==200 and r.geturl()==url and 'no-store' in r.headers.get('Cache-Control','') and r.headers.get('X-Activation-SHA256')==locked,'Private transport receipt differs')
   raw=r.read(65537);need(len(raw)<=65536 and hashlib.sha256(raw).hexdigest()==locked,'Exact locked activation payload differs')
  a=json.loads(raw);need(a['format']=='ueben-production-activation-1' and digest(a)==locked and a['plan_sha']==EXPECTED_PLAN and a['deployment_sha']==MEMBER_SCOPE,'Unexpected approved activation')

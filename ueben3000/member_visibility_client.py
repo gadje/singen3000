@@ -107,7 +107,7 @@ class MemberReadback:
     def mint(self,slot):
         require(not self.local_test and self.listen is None and slot['enabled'] is True,'Readback mint requires exact approved slot')
         scope={k:slot[k] for k in ('source','package','proof_sha')};url=self.back+'/worker-member-readback'
-        hdr={'Authorization':'Bearer '+self.hosted_scope.token('member_readback'),'Accept':'application/json','Content-Type':'application/json'}
+        hdr={'Authorization':'Bearer '+self.hosted_scope.token('member_readback'),'Accept':'application/json','Content-Type':'application/json','User-Agent':'Ueben3000MemberReadback/1.0'}
         try:
             with self.opener.open(urllib.request.Request(url,data=encoded(scope),headers=hdr,method='POST'),timeout=45) as r:
                 require(r.geturl()==url and r.status==201,'Readback capability receipt differs');raw=r.read(16385);require(len(raw)<=16384,'Readback receipt too large')
@@ -118,7 +118,7 @@ class MemberReadback:
     def revoke(self):
         token=self.listen;self.listen=None
         if self.local_test or not token:return
-        url=self.back+'/v1/logout';hdr={'Origin':self.front,'Authorization':'Bearer '+token,'Accept':'application/json'}
+        url=self.back+'/v1/logout';hdr={'Origin':self.front,'Authorization':'Bearer '+token,'Accept':'application/json','User-Agent':'Ueben3000MemberReadback/1.0'}
         try:
             with self.opener.open(urllib.request.Request(url,headers=hdr,method='POST'),timeout=30) as r:
                 require(r.geturl()==url and r.status==204,'Readback revoke receipt differs')
@@ -127,7 +127,7 @@ class MemberReadback:
             pass
     def read(self,source,with_role):
         require(ishash(source),'Invalid source scope');url=self.back+'/v1/piece?'+urllib.parse.urlencode({'id':source})
-        hdr={'Origin':self.front,'Accept':'application/json'}
+        hdr={'Origin':self.front,'Accept':'application/json','User-Agent':'Ueben3000MemberReadback/1.0'}
         if with_role:
             require(ishash(self.listen),'No exact readback capability');hdr['Authorization']='Bearer '+self.listen
         try:
