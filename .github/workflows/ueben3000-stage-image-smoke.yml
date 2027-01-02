@@ -35,6 +35,14 @@ jobs:
           docker pull 'registry.fly.io/ueben3000-renderer@sha256:ffedc6778bee7b590e1309d13118a8aa4be5c7b0922cb000479328ac36cdd23f'
           docker build --tag ueben-stage-smoke "$ctx"
           docker run --rm --network none --user 10001:10001 --entrypoint /opt/venv/bin/python ueben-stage-smoke /app/stage_image_probe.py
+          # Prove the production entry point cannot start without the separate
+          # real operator activation manifest. No volume or secret is mounted.
+          set +e
+          denied=$(docker run --rm --network none --user 10001:10001 --entrypoint /opt/venv/bin/python ueben-stage-smoke /app/fly_production_boot.py)
+          code=$?
+          set -e
+          test "$code" -eq 1
+          test "$denied" = "PRODUCTION_TICK_NOT_COMPLETED: ValueError"
       - name: Remove registry credentials
         if: always()
         run: docker logout registry.fly.io

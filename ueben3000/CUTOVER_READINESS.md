@@ -135,8 +135,12 @@ An independently locked receipt is mandatory, including the actual previous
 trial's debit. An authorized monthly budget cannot silently overwrite a different
 existing policy. No real budget or scheduler is enabled by these code changes.
 
-The controller has deliberately **no active CLI, schedule or deployed activation
-manifest**. The protected hosted service credential preflight from the actual
+The controller now has a code-only `fly_production_boot.py` entry point, but
+**no active schedule or deployed activation manifest**. It refuses to touch
+the mount without independent exact owner-approved cutover locks and explicit
+activation. `fly_budget_audit.py` can read only aggregate prior cost and
+receipt digests under the controller lock. The reproducible code-only image
+context includes both entry points; its default stays private staging. The protected hosted service credential preflight from the actual
 Fly guest passed; it is not the final live route activation. Before enabling
 actual routes and wiring the schedule, obtain owner approval of the concrete
 operating policy, retain the previous member gate and rollback, verify deployed

@@ -6,12 +6,17 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 from pipeline_compile import native_profile
 from stage_executor import STAGES
+from fly_production_boot import parse_activation
+from fly_budget_audit import audit
 from runtime.native_integrity import verify
 
 def main():
     assert os.getuid()==10001 and not any(os.environ.get(k) for k in ('FLY_API_TOKEN','OPENAI_API_KEY','UEBEN_STAGE_SERVICES'))
     assert native_profile()['format']=='ueben-native-profile-1'
     assert 'publish' not in STAGES and 'live_verify' not in STAGES
+    try:parse_activation('', '')
+    except ValueError:pass
+    else:raise AssertionError('Unapproved production activation accepted')
     for cmd in (['pdfinfo','-v'],['pdftoppm','-v'],['ffmpeg','-version'],['node','--version'],['node','--input-type=module','-e',"await import('./site-integration/worker/pieces.js'); await import('./site-source/worker/pieces.js')"]):
         subprocess.run(cmd,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
     with sync_playwright() as pw:
