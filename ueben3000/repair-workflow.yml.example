@@ -1,0 +1,69 @@
+name: Üben3000 retained-score targeted repair
+on:
+  push:
+    branches:
+      - ueben3000-renderer-migration
+    paths:
+      - '.github/workflows/ueben3000-fly-repair-test.yml'
+permissions: {}
+concurrency:
+  group: ueben3000-fly-provision
+  cancel-in-progress: false
+jobs:
+  repair-score:
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
+        with:
+          version: '0.5.42'
+      - name: Authenticate private Fly registry
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl auth docker
+      - name: Build and push code-only targeted-repair image
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          ctx="$(mktemp -d)"
+          trap 'rm -rf "$ctx"' EXIT
+          cp ueben3000/{render_job.py,worker.py,fly_repair_test.py,repair_job.py,repair_d3.py,native_repair.py,real_score_review.py,real_score_review_public.pem} "$ctx/"
+          cat > "$ctx/Dockerfile" <<'DOCKER'
+          FROM registry.fly.io/ueben3000-renderer@sha256:ffedc6778bee7b590e1309d13118a8aa4be5c7b0922cb000479328ac36cdd23f
+          COPY render_job.py worker.py fly_repair_test.py repair_job.py repair_d3.py native_repair.py real_score_review.py real_score_review_public.pem /app/
+          ENTRYPOINT ["python", "/app/fly_repair_test.py"]
+          DOCKER
+          docker pull 'registry.fly.io/ueben3000-renderer@sha256:ffedc6778bee7b590e1309d13118a8aa4be5c7b0922cb000479328ac36cdd23f'
+          image="registry.fly.io/ueben3000-renderer:repair-${GITHUB_SHA}"
+          docker build --tag "$image" "$ctx"
+          docker push "$image"
+          digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
+          [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[0-9a-f]{64}$ ]]
+          echo "ref=$digest" >> "$GITHUB_OUTPUT"
+      - name: Targeted repair on existing private volume
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          STAGING_IMAGE: ${{ steps.image.outputs.ref }}
+        working-directory: ueben3000
+        run: python3 fly_repair_orchestrate.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: encrypted-native-repair-review
+          path: ${{ runner.temp }}/native-repair-review.enc
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+      - name: Remove runner private files and registry credentials
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/native-repair-review.enc"
+          docker logout registry.fly.io
+

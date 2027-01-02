@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rhythm · Singen3000</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#24244e;font:16px/1.5 system-ui,sans-serif;background:linear-gradient(125deg,#f6eff6,#eff3fa 55%,#e0f2f1) fixed}
+main{width:min(960px,93%);margin:24px auto 60px}a{color:#443577;text-decoration:none;font-weight:600}
+header,.row,nav,.actions,.options{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{margin:18px 0 24px}header img{width:76px;border-radius:20px}header label{margin-left:auto}
+h1,h2,p{margin:0}h1{font: bold clamp(35px,6vw,58px)/1 Georgia;letter-spacing:-.04em}
+small{display:block;font-weight:700;font-size:.75rem;letter-spacing:.13em;text-transform:uppercase;color:#685284}
+button,select{font:inherit;color:inherit;cursor:pointer;background:white;border:1px solid #d5d4e5;border-radius:12px;padding:10px 15px;min-height:44px}
+button{font-weight:600}button:hover,select:hover{border-color:#765eb3}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #b683da;outline-offset:3px}
+nav{gap:8px}nav button{flex:1;text-align:left;padding:14px 18px;font-size:1.13rem}nav small{font-size:.69rem;margin-bottom:3px}
+nav button[aria-pressed=true]{background:#332b69;color:white;border-color:#332b69}nav button[aria-pressed=true] small{color:#ffcee8}
+section{margin-top:16px;border-radius:22px;background:white;padding:clamp(14px,3vw,26px);box-shadow:0 10px 24px #28285b0c}
+label{font-size:.92rem;font-weight:600;display:flex;align-items:center;gap:8px}select,input{font:inherit;font-size:16px}
+input[type=number]{border-radius:11px;width:78px;border:1px solid #d5d4e5;padding:10px;color:inherit}
+input[type=checkbox]{accent-color:#176c65;width:19px;height:19px}
+.row{gap:12px 20px}.row label{flex:auto;justify-content:space-between}
+#stage{background:linear-gradient(115deg,#332862,#212653 62%,#134859);margin:18px 0;border-radius:17px;padding:clamp(12px,3vw,22px);color:white}
+#stage small{color:#d8cde9}h2{font:normal clamp(24px,4vw,36px) Georgia;line-height:1.15;margin:6px 0 12px}
+#pulses{display:flex;align-items:center;gap:7px;min-height:31px;margin-bottom:16px}
+#pulses span{border-radius:50%;border:1px solid #c7c3df;width:15px;height:15px}
+#pulses span.big{width:24px;height:24px;margin-left:6px;border:2px solid #e3dcff}
+#pulses span:first-child{margin-left:0}#pulses .lit{background:#9df2df;border-color:#9df2df}
+#score{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+.measure{border-radius:11px;background:#fcfbff;flex:1 1 270px;max-width:510px;padding:3px 6px}
+svg{display:block;width:100%}
+#feedback{margin-top:10px;color:#c0f2e9;font-size:.95rem}
+#feedback:empty{display:none}
+.actions{gap:9px}.actions button{flex:auto}#play{background:#176c65;color:white;border:1px solid transparent}#next{background:#eeeaf9}
+#tap{background:#f3f1fa;color:#352954;min-height:72px;width:100%;margin-top:14px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#tap:active,#tap.hit{background:#c1eee4}button:disabled{opacity:.55;cursor:default}
+.options{margin-top:16px;justify-content:space-between;gap:6px 14px}
+#help,footer{font-size:.92rem;color:#595979}#help{margin-top:10px}footer{text-align:center;margin:15px}
+#error{color:#94294c}#error:not(:empty){margin-top:12px}
+[hidden]{display:none!important}
+@media(max-width:620px){main{margin-top:14px}header{gap:10px;margin-bottom:16px}header img{width:50px;border-radius:12px}
+header label{width:100%;justify-content:space-between}header select{flex:auto}nav{gap:5px}nav button{padding:9px 3px;text-align:center;font-size:.85rem}nav small{font-size:.61rem;letter-spacing:0}select{padding:8px}
+.row{gap:10px}.row label{flex:1 1 42%;font-size:.84rem}.actions button{padding:10px 6px;font-size:.92rem}.options label{font-size:.85rem}#stage{margin:12px 0}#pulses{margin-bottom:8px}}
+.measure.pair{flex-basis:100%;max-width:100%;min-width:0}
+</style></head>
+<body><main><a href="/">← Üben3000</a>
+<header><img alt="" src="data:image/webp;base64,LOGO_DATA"><div><small>Singen3000</small><h1>Rhythm</h1></div>
+<label>Mode <select id="mode"><option value="call">Call and response</option><option value="read">Sight reading</option></select></label></header>
+<nav aria-label="Level">
+<button aria-pressed="true"><small>Foundations</small>Quavers/<wbr>eighth notes</button>
+<button aria-pressed="false"><small>Next steps</small>Syncopation</button>
+<button aria-pressed="false"><small>Further practice</small>Mixed rhythms</button>
+</nav>
+<section>
+<div class="row">
+<label>Metre<select id="metre"><option>4/4</option><option>3/4</option><option>6/8</option><option>5/8</option><option>7/8</option></select></label>
+<label>Length<select id="bars"><option value="1">1 bar</option><option value="2">2 bars</option></select></label>
+<label>♩ BPM<input type="number" id="bpm" min="40" max="140" step="1" value="80" inputmode="numeric"></label>
+<label><input id="metro" type="checkbox" checked>Metronome</label>
+</div>
+<div id="stage"><small id="group"></small><h2 id="status" role="status">Ready</h2>
+<div id="pulses" aria-hidden="true"></div><div id="score"></div><p id="feedback"></p></div>
+<div class="actions"><button id="play">Start</button><button id="hear" hidden>Hear rhythm</button><button id="next">New rhythm →</button></div>
+<button id="tap">Tap here or press Space</button>
+<div class="options"><label><input id="mic" type="checkbox" checked>Listen with mic</label><label><input id="chime" type="checkbox" checked>Success chime</label><label>Mic delay (ms)<input id="delay" type="number" min="-200" max="600" value="0" step="10"></label></div>
+<p id="help"></p><p id="error" role="alert"></p></section>
+<footer>Mic feedback stays on your device. Headphones help keep the beat out of the mic.</footer>
+</main><script>
+/*ENGINE*/
+</script></body></html>

@@ -1,0 +1,19 @@
+# Review before deploying. Replace app and region, create a private volume in that region.
+# Intentionally no [http_service] or [[services]]: no public API.
+app = "REPLACE_WITH_YOUR_APP_NAME"
+primary_region = "REPLACE_WITH_YOUR_REGION"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[[mounts]]
+  source = "renderer_data"
+  destination = "/data"
+
+[[vm]]
+  cpu_kind = "performance"
+  cpus = 4
+  memory = "8gb"
+
+# Image defaults to listing the queue. Start render jobs explicitly via the machine's
+# command override, and configure restart policy 'no' for a one-shot worker.

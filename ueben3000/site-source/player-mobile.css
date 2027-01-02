@@ -1,0 +1,94 @@
+#phoneBar{display:none}
+@media(max-width:1020px),(pointer:coarse){
+ html{-webkit-text-size-adjust:100%;scroll-padding-block:10px calc(80px + env(safe-area-inset-bottom))}
+ body{padding-bottom:calc(78px + env(safe-area-inset-bottom));font-size:16px}
+ main{grid-template-columns:minmax(0,1fr)}
+ button,select,summary,.effects label,.bottom input,#sing .route button,#sing button,#sing select,#sing input[type=number]{min-height:44px}
+ button,summary,label,select,#sheet{touch-action:manipulation}
+ select,.channel .row select,.deck select,#speed,.bottom input,#sing input[type=number],#sing select{font-size:16px}
+ input[type=range]{height:44px}
+ input[type=range]::-webkit-slider-thumb{width:22px;height:22px;margin-top:-8.5px}
+ input[type=range]::-moz-range-thumb{width:22px;height:22px}
+ #phoneBar{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:20;align-items:center;justify-content:center;gap:6px;background:#22234c;color:#fff;padding:7px max(8px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));box-shadow:0 -4px 18px #13123820}
+ #phoneBar button{border:0;padding:8px 10px;font-size:15px;min-width:48px;color:white;background:#ffffff13}
+ #phoneBar #phonePlay{background:#fff195;color:#24244e;font-weight:bold;min-width:70px}
+ #phoneBar #phoneBarNo{font:16px Georgia;min-width:48px;text-align:center}
+ #phoneBar button:active{background:#59568a}
+ #library{display:inline-flex;align-items:center;min-height:36px;font-size:14px}
+ #home,#prev,#next{min-width:44px}
+ .scroll,.staffLine{overscroll-behavior-x:contain}
+ #sing #speakerHelp label,#sing .controls label{white-space:normal;min-width:0;min-height:44px}
+ #sing label input[type=checkbox],.effects input[type=checkbox]{width:20px;height:20px;flex-shrink:0}
+ #sing .controls select{min-width:0;max-width:100%}
+ #sing .route{display:flex}
+ #sing .route button{flex:1;padding:8px}
+ #sing .meters b{font-size:15px}
+ #sing .meters small{font-size:13px;text-transform:none;letter-spacing:0}
+ #sing #takes{max-height:60svh}
+ .effects{gap:6px 14px}
+ .effects label{font-size:15px}
+ .mix button{font-size:14px;min-width:52px}
+ .mix input{flex:1;width:0}
+ .channel .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,40%) auto;gap:6px}
+ .channel .row select{width:100%;padding:6px}
+ .channel strong,.deck h1{overflow-wrap:anywhere}
+ .channel{padding-top:10px;border-top:1px solid #e6e3ec}
+ .deck .settings,.deck>section{flex-wrap:wrap}
+ .deck .track{flex-wrap:nowrap}
+ .deck .settings label{max-width:100%}
+ .deck .settings select{min-width:0}
+ footer pre{white-space:pre-wrap;overflow-wrap:anywhere}
+}
+@media(max-width:700px){
+ body{padding-inline:10px;padding-top:10px}
+ article,aside,.deck{padding:12px;border-radius:16px}
+ .deck{grid-template-columns:clamp(58px,19vw,90px) minmax(0,1fr);gap:10px}
+ header small{font-size:0;letter-spacing:0}
+ header h1{font-size:clamp(25px,7vw,34px);line-height:1.1;margin:0 0 5px}
+ header p{font-size:14px}
+ .deck header{display:block}
+ .deck #save{display:none}
+ #saveMobile{display:block;margin:10px auto}
+ #tempo{font-size:14px}
+ .deck .settings{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center;width:100%;margin:0}
+ .settings #sound{width:100%;max-width:none}
+ .settings label{font-size:14px;gap:5px}
+ .settings #speed{width:59px;font-size:16px;min-height:44px}
+ .deck .track{margin:0}
+ main{margin:10px 0}
+ .channels{display:block}
+ .score{min-width:620px}
+ article>.row:first-child{flex-wrap:wrap;gap:6px}
+ article>.row:first-child .tools{flex:auto;display:grid;grid-template-columns:44px minmax(0,1fr) 44px}
+ .tools #line{width:100%;min-width:0}
+ .bottom{flex-wrap:wrap}
+ .bottom .tools{gap:6px;max-width:100%}
+ .bottom input{width:54px;padding:6px}
+ .bottom #loop{padding:7px}
+ .bottom span{display:none}
+ #sing{margin:10px 0}
+ #sing summary{gap:7px}
+ #sing summary small{font-size:13px;letter-spacing:0;text-transform:none}
+ #sing .controls{gap:6px 10px}
+ #sing .controls label:not(#guideLabel){flex:1 1 100%;justify-content:space-between}
+ #sing .controls select{flex:1}
+ #sing #singGo{flex:auto}
+ #sing .meters{grid-template-columns:.94fr 1.25fr 1.35fr}
+ #sing .meters div{padding:7px 5px}
+ #sing .inside{padding:0 10px 10px}
+ #phoneBar{gap:4px}
+ #phoneBar button{flex:1;max-width:120px;padding:6px 4px;font-size:14px}
+ #phoneBar #phoneBarNo{font-size:15px}
+}
+@media(max-width:365px){
+ #sing summary small{display:none}
+ #phoneBar #phonePlay{min-width:58px}
+ #phoneBar #phoneBarNo{min-width:43px;font-size:14px}
+ .channel .row{grid-template-columns:minmax(0,1fr) 42% auto}
+}
+.beatShort{display:none}
+@media(max-width:700px){
+ .beatName{display:none}
+ .beatShort{display:inline;white-space:nowrap}
+ .deck .settings #speed{padding-inline:3px}
+}

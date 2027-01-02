@@ -1,0 +1,52 @@
+{
+  "voices": {
+    "soprano": {
+      "1": "Shisakune Symphonic",
+      "2": "Shisakune Smooth",
+      "default": "Shisakune Symphonic"
+    },
+    "alto": {
+      "1": "Shisakune Symphonic",
+      "2": "TIGER Disco",
+      "default": "Shisakune Smooth"
+    },
+    "tenor": {
+      "1": "Kiiro Soft",
+      "2": "Alex Floarea Awaken",
+      "default": "Kiiro Soft"
+    },
+    "bass": {
+      "1": "Kiiro Soft",
+      "2": "Alex Floarea Awaken",
+      "default": "Alex Floarea Awaken"
+    }
+  },
+  "models": {
+    "Shisakune Smooth": {
+      "voicebank": "Shisakune Demo",
+      "version": "4.5.1",
+      "speaker": "smooth"
+    },
+    "Kiiro Soft": {
+      "voicebank": "Hikuine Kiiro DIFFSINGER",
+      "version": "1.31",
+      "speaker": "KiiroSoft"
+    },
+    "Alex Floarea Awaken": {
+      "voicebank": "Alex Floarea [ETERNAL] DS",
+      "version": "Wave 7",
+      "speaker": "Awaken"
+    },
+    "TIGER Disco": {
+      "voicebank": "TIGER DS",
+      "version": "v106",
+      "speaker": "tiger_disco"
+    },
+    "Shisakune Symphonic": {
+      "voicebank": "Shisakune Demo",
+      "version": "4.5.1",
+      "speaker": "symphonic"
+    }
+  },
+  "note": "Use the default for undivided sections and numbered assignments for divisi. These settings are for private auditions. Confirm voicebank and score permissions before wider distribution."
+}

@@ -1,0 +1,21 @@
+{
+  "source_sha": "a3c731aa72ae554be1e82d2996f5ee6e48e2cae330be533f2e5db0cbce52a147",
+  "adapter_review_shas": [
+    "f37b5a2c116c8391c70d880c882934f4040fac9a9df5d6b7bf70b4a544a89df1",
+    "13402f1cf75d35572f0a068585897ff04ec5438736a3dd7b7bc3036356a28b44"
+  ],
+  "expected_canonical_sha": "a48d9a076ff0f41e29d65b99d846e38ba40f9f364a15a6224afb56f91fbcf01e",
+  "sidecar_locks": {
+    "source_sha": "a3c731aa72ae554be1e82d2996f5ee6e48e2cae330be533f2e5db0cbce52a147",
+    "canonical_sha": "a48d9a076ff0f41e29d65b99d846e38ba40f9f364a15a6224afb56f91fbcf01e",
+    "reviews": [
+      "a43f195869b95b51bdc3f4ebed3546253085ad6f9d4456907da3cf78080f88de",
+      "3cabc3daafb40c19790342443d69bc1c56d9e5d3776df17781e871fa78109ace"
+    ],
+    "timing_sha": "2fef66331dc94459cb118068a072b1d7d88354cfc7cc727515dde38e654c8295",
+    "profiles_sha": "4fecf5425e59e55554c7be255232538dbbd255522315c37072b4534ed64cbe65",
+    "realization_sha": "7785b8188206e67f9fc448e1f82d224ae03df84d35a31b88aa8287a7ebb486bc",
+    "normal_profile_sha": "dcd55e4d8fccd88bc0b7fae8a74f1ed8d7ee53fbeb63336ad45828b95565934b"
+  },
+  "sidecar_sha": "951ace6a0545ab36656cfe76f0eb7dd7045301ed8ee9ddf1baedcf8d4d5eaa4b"
+}

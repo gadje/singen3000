@@ -1,0 +1,14 @@
+# Code-only overlay of the exact previously verified DiffSinger Fly base.
+# Actual runtime/models and authorized score inputs stay on the private volume.
+FROM registry.fly.io/ueben3000-renderer@sha256:ffedc6778bee7b590e1309d13118a8aa4be5c7b0922cb000479328ac36cdd23f
+USER root
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/stage-browsers HOME=/home/renderer
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils \
+ && /opt/venv/bin/python -m pip install --no-cache-dir Pillow==13.0.0 playwright==1.62.0 \
+ && /opt/venv/bin/python -m playwright install --with-deps --only-shell chromium \
+ && rm -rf /var/lib/apt/lists/* \
+ && chmod -R a+rX /opt/stage-browsers
+COPY --chown=0:10001 --chmod=0550 code/ /app/
+RUN /opt/venv/bin/python -m pip install --no-cache-dir -r /app/drive-requirements.txt
+WORKDIR /app
+ENTRYPOINT ["/opt/venv/bin/python","/app/stage_executor.py"]

@@ -1,0 +1,522 @@
+{
+  "source_sha": "a3c731aa72ae554be1e82d2996f5ee6e48e2cae330be533f2e5db0cbce52a147",
+  "canonical_sha": "a48d9a076ff0f41e29d65b99d846e38ba40f9f364a15a6224afb56f91fbcf01e",
+  "sidecar_sha": "951ace6a0545ab36656cfe76f0eb7dd7045301ed8ee9ddf1baedcf8d4d5eaa4b",
+  "normal_profile_sha": "dcd55e4d8fccd88bc0b7fae8a74f1ed8d7ee53fbeb63336ad45828b95565934b",
+  "ordinary_pitched_placeholder_only": true,
+  "native_model_hashes": {
+    "native": "abbcfa4dc48a5f1986c97a3964894e417db7fd638e8dca6d6b9c73ac982bf7d1",
+    "probe": "2656f87b2f2da1b6d374152a949497fb7a7de11508e1161afe9e4cb7a4d25f9d",
+    "override": "a05734508dfd96a97b40507d87859e619f39ebc192e8e095b1b14f6cc56edc5b",
+    "consumers": [
+      "/CumSum",
+      "/GatherElements_1",
+      "/Sub_7"
+    ]
+  },
+  "publication_allowed": false,
+  "held_source_events": [
+    {
+      "event_id": "A-0",
+      "reason": "shout placeholder no renderer",
+      "audio_artifact": null
+    }
+  ],
+  "whisper_phrases": [
+    {
+      "phrase_id": "whisper-one",
+      "source_event_ids": [
+        "S-0",
+        "S-1",
+        "S-2"
+      ],
+      "source_frames": [
+        0,
+        84
+      ],
+      "tokens": [
+        "<burst>",
+        "<hushed_whisper>",
+        "p",
+        "ɑ",
+        " ",
+        "t",
+        "u",
+        " ",
+        "k",
+        "ɛ",
+        " "
+      ],
+      "natural_durations": [
+        1,
+        2,
+        2,
+        7,
+        10,
+        5,
+        5,
+        6,
+        5,
+        12,
+        51
+      ],
+      "applied_durations": [
+        1,
+        2,
+        2,
+        7,
+        9,
+        5,
+        6,
+        7,
+        5,
+        12,
+        36
+      ],
+      "actual_frame_token_counts": [
+        1,
+        2,
+        2,
+        7,
+        9,
+        5,
+        6,
+        7,
+        5,
+        12,
+        36
+      ],
+      "native_f0_voiced_fraction": 0.0,
+      "waveform_periodic_fraction": 0.034482758620689655,
+      "pcm_samples": 42807,
+      "tail_pad_samples": 201,
+      "leading_rms_dbfs": -125.21113675361048,
+      "tail_rms_dbfs": -99.6046631982813,
+      "reviewed_phone_bounds": [
+        {
+          "event_id": "S-0",
+          "reviewed_attack_frame": 3,
+          "reviewed_release_frame": 11,
+          "phones": [
+            {
+              "phone": "p",
+              "role": "consonant",
+              "source_frame_interval": [
+                3,
+                5
+              ],
+              "native_frame_interval": [
+                3,
+                5
+              ],
+              "natural_duration_frames": 2,
+              "applied_duration_frames": 2,
+              "start_rounding_error_ms": -2.829931972789114,
+              "end_rounding_error_ms": -4.716553287981859,
+              "decoded_source_window_rms_dbfs": -29.322010987241917
+            },
+            {
+              "phone": "ɑ",
+              "role": "nucleus",
+              "source_frame_interval": [
+                5,
+                11
+              ],
+              "native_frame_interval": [
+                5,
+                12
+              ],
+              "natural_duration_frames": 7,
+              "applied_duration_frames": 7,
+              "start_rounding_error_ms": -4.716553287981859,
+              "end_rounding_error_ms": 0.2902494331065708,
+              "decoded_source_window_rms_dbfs": -30.23584039499444
+            }
+          ],
+          "actual_interval_rms_dbfs": -33.07077754330539
+        },
+        {
+          "event_id": "S-1",
+          "reviewed_attack_frame": 19,
+          "reviewed_release_frame": 29,
+          "phones": [
+            {
+              "phone": "t",
+              "role": "consonant",
+              "source_frame_interval": [
+                19,
+                24
+              ],
+              "native_frame_interval": [
+                21,
+                26
+              ],
+              "natural_duration_frames": 5,
+              "applied_duration_frames": 5,
+              "start_rounding_error_ms": 3.4104308390022764,
+              "end_rounding_error_ms": -1.3061224489795964,
+              "decoded_source_window_rms_dbfs": -26.989871306559156
+            },
+            {
+              "phone": "u",
+              "role": "nucleus",
+              "source_frame_interval": [
+                24,
+                29
+              ],
+              "native_frame_interval": [
+                26,
+                32
+              ],
+              "natural_duration_frames": 5,
+              "applied_duration_frames": 6,
+              "start_rounding_error_ms": -1.3061224489795964,
+              "end_rounding_error_ms": 4.643990929705188,
+              "decoded_source_window_rms_dbfs": -36.62177842049144
+            }
+          ],
+          "actual_interval_rms_dbfs": -31.781506493808354
+        },
+        {
+          "event_id": "S-2",
+          "reviewed_attack_frame": 36,
+          "reviewed_release_frame": 51,
+          "phones": [
+            {
+              "phone": "k",
+              "role": "consonant",
+              "source_frame_interval": [
+                36,
+                40
+              ],
+              "native_frame_interval": [
+                39,
+                44
+              ],
+              "natural_duration_frames": 5,
+              "applied_duration_frames": 5,
+              "start_rounding_error_ms": -1.9591836734694223,
+              "end_rounding_error_ms": 4.934240362811759,
+              "decoded_source_window_rms_dbfs": -22.07593701281929
+            },
+            {
+              "phone": "ɛ",
+              "role": "nucleus",
+              "source_frame_interval": [
+                40,
+                51
+              ],
+              "native_frame_interval": [
+                44,
+                56
+              ],
+              "natural_duration_frames": 12,
+              "applied_duration_frames": 12,
+              "start_rounding_error_ms": 4.934240362811759,
+              "end_rounding_error_ms": 5.224489795918386,
+              "decoded_source_window_rms_dbfs": -29.207198791908887
+            }
+          ],
+          "actual_interval_rms_dbfs": -30.927867606570008
+        }
+      ],
+      "native_identity_max_delta": 0.0
+    },
+    {
+      "phrase_id": "whisper-two",
+      "source_event_ids": [
+        "S-4",
+        "S-5",
+        "S-6"
+      ],
+      "source_frames": [
+        105,
+        172
+      ],
+      "tokens": [
+        "<burst>",
+        "<hushed_whisper>",
+        "m",
+        "ɔ",
+        " ",
+        "n",
+        "ɪ",
+        " ",
+        "ʃ",
+        "a",
+        " "
+      ],
+      "natural_durations": [
+        1,
+        4,
+        3,
+        4,
+        9,
+        3,
+        9,
+        5,
+        5,
+        7,
+        30
+      ],
+      "applied_durations": [
+        1,
+        4,
+        3,
+        4,
+        10,
+        3,
+        10,
+        5,
+        5,
+        7,
+        21
+      ],
+      "actual_frame_token_counts": [
+        1,
+        4,
+        3,
+        4,
+        10,
+        3,
+        10,
+        5,
+        5,
+        7,
+        21
+      ],
+      "native_f0_voiced_fraction": 0.0,
+      "waveform_periodic_fraction": 0.0,
+      "pcm_samples": 33869,
+      "tail_pad_samples": 435,
+      "leading_rms_dbfs": -115.78132275326773,
+      "tail_rms_dbfs": -106.6108532309751,
+      "reviewed_phone_bounds": [
+        {
+          "event_id": "S-4",
+          "reviewed_attack_frame": 110,
+          "reviewed_release_frame": 116,
+          "phones": [
+            {
+              "phone": "m",
+              "role": "consonant",
+              "source_frame_interval": [
+                110,
+                112
+              ],
+              "native_frame_interval": [
+                5,
+                8
+              ],
+              "natural_duration_frames": 3,
+              "applied_duration_frames": 3,
+              "start_rounding_error_ms": -4.716553287981859,
+              "end_rounding_error_ms": 4.063492063492061,
+              "decoded_source_window_rms_dbfs": -54.5010058871253
+            },
+            {
+              "phone": "ɔ",
+              "role": "nucleus",
+              "source_frame_interval": [
+                112,
+                116
+              ],
+              "native_frame_interval": [
+                8,
+                12
+              ],
+              "natural_duration_frames": 4,
+              "applied_duration_frames": 4,
+              "start_rounding_error_ms": 4.063492063492061,
+              "end_rounding_error_ms": 0.2902494331065708,
+              "decoded_source_window_rms_dbfs": -43.34236170055224
+            }
+          ],
+          "actual_interval_rms_dbfs": -49.01093467654198
+        },
+        {
+          "event_id": "S-5",
+          "reviewed_attack_frame": 125,
+          "reviewed_release_frame": 137,
+          "phones": [
+            {
+              "phone": "n",
+              "role": "consonant",
+              "source_frame_interval": [
+                125,
+                128
+              ],
+              "native_frame_interval": [
+                22,
+                25
+              ],
+              "natural_duration_frames": 3,
+              "applied_duration_frames": 3,
+              "start_rounding_error_ms": 2.4671201814058796,
+              "end_rounding_error_ms": -0.36281179138319963,
+              "decoded_source_window_rms_dbfs": -56.5819602105623
+            },
+            {
+              "phone": "ɪ",
+              "role": "nucleus",
+              "source_frame_interval": [
+                128,
+                137
+              ],
+              "native_frame_interval": [
+                25,
+                35
+              ],
+              "natural_duration_frames": 9,
+              "applied_duration_frames": 10,
+              "start_rounding_error_ms": -0.36281179138319963,
+              "end_rounding_error_ms": 1.8140589569161092,
+              "decoded_source_window_rms_dbfs": -39.56255136461009
+            }
+          ],
+          "actual_interval_rms_dbfs": -26.695691738461555
+        },
+        {
+          "event_id": "S-6",
+          "reviewed_attack_frame": 142,
+          "reviewed_release_frame": 153,
+          "phones": [
+            {
+              "phone": "ʃ",
+              "role": "consonant",
+              "source_frame_interval": [
+                142,
+                146
+              ],
+              "native_frame_interval": [
+                40,
+                45
+              ],
+              "natural_duration_frames": 5,
+              "applied_duration_frames": 5,
+              "start_rounding_error_ms": -2.902494331065708,
+              "end_rounding_error_ms": 3.990929705215418,
+              "decoded_source_window_rms_dbfs": -16.484436568270368
+            },
+            {
+              "phone": "a",
+              "role": "nucleus",
+              "source_frame_interval": [
+                146,
+                153
+              ],
+              "native_frame_interval": [
+                45,
+                52
+              ],
+              "natural_duration_frames": 7,
+              "applied_duration_frames": 7,
+              "start_rounding_error_ms": 3.990929705215418,
+              "end_rounding_error_ms": -2.612244897959193,
+              "decoded_source_window_rms_dbfs": -31.0881034261335
+            }
+          ],
+          "actual_interval_rms_dbfs": -24.968908242914033
+        }
+      ],
+      "native_identity_max_delta": 0.0
+    }
+  ],
+  "whisper_true_rests": [
+    {
+      "event_id": "S-3",
+      "source_frames": [
+        84,
+        105
+      ],
+      "samples": 10752,
+      "max_abs": 0.0
+    }
+  ],
+  "tone_events": [
+    {
+      "event_id": "B-0",
+      "part": "B",
+      "pitch": "A3",
+      "frequency_hz": 220,
+      "source_frames": [
+        0,
+        84
+      ],
+      "samples": 43008,
+      "rms_dbfs": -32.17641287165398,
+      "role": "isolated technical test tone NOT DiffSinger"
+    },
+    {
+      "event_id": "B-2",
+      "part": "B",
+      "pitch": "A3",
+      "frequency_hz": 220,
+      "source_frames": [
+        105,
+        172
+      ],
+      "samples": 34304,
+      "rms_dbfs": -32.188683147195256,
+      "role": "isolated technical test tone NOT DiffSinger"
+    }
+  ],
+  "tone_true_rests": [
+    {
+      "event_id": "B-1",
+      "samples": 10752,
+      "max_abs": 0
+    }
+  ],
+  "actual_decoded_stems": [
+    {
+      "filename": "technical-whisper-S.wav",
+      "sha256": "933ce4fedcca52e38a44b0a532bfba07b02e1540f51d35847f82f656624964b9",
+      "samples": 88064,
+      "peak": 0.92950439453125,
+      "rms_dbfs": -29.531669405871156
+    },
+    {
+      "filename": "technical-placeholder-tone-B.wav",
+      "sha256": "e9f6e5c63b6ce610d6202b5b5e278c0624fffbac14b5b97c232d3390b7363a97",
+      "samples": 88064,
+      "peak": 0.035003662109375,
+      "rms_dbfs": -32.74754266796783
+    }
+  ],
+  "actual_decoded_mix": {
+    "filename": "Ueben3000-Original-Synthetic-Typed-Timing-Proof.wav",
+    "sha256": "df5f209540780b995fea7124accdc30ecaf5e4651aa889778c3328bda6921771",
+    "samples": 88064,
+    "peak": 0.962554931640625,
+    "rms_dbfs": -27.83344770368447
+  },
+  "shared_decoded_true_rest": {
+    "source_frames": [
+      84,
+      105
+    ],
+    "samples": -42855,
+    "max_abs": 0
+  },
+  "sample_rate": 44100,
+  "hop_size": 512,
+  "expected_samples": 88064,
+  "actual_samples": 88064,
+  "decoded_mix_exact_integer_sum": true,
+  "acoustic_phone_review_flags": [
+    {
+      "event_id": "S-4",
+      "phone": "m",
+      "reason": "Low decoded energy inside reviewed phone window; natural whisper may be quiet, independent pronunciation/attack review required",
+      "rms_dbfs": -54.5010058871253
+    },
+    {
+      "event_id": "S-5",
+      "phone": "n",
+      "reason": "Low decoded energy inside reviewed phone window; natural whisper may be quiet, independent pronunciation/attack review required",
+      "rms_dbfs": -56.5819602105623
+    }
+  ],
+  "acoustic_attack_validation": "Actual PCM energy per source event and unvoiced/rest/quiet boundaries verified. Native token frame map is not independent verification of audible consonant onset or pronunciation. No publication or real score."
+}

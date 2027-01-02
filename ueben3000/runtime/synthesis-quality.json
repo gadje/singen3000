@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "profile_id": "choir-d3-native-variance-2026-12-27",
+  "status": "audition_approved_native_variance_worker_integration_pending",
+  "applies_to": [
+    "Shisakune Symphonic",
+    "Shisakune Smooth",
+    "TIGER Disco",
+    "Kiiro Soft",
+    "Alex Floarea Awaken"
+  ],
+  "pitch": {
+    "source": "model_native_pitch_prediction",
+    "sustained_deviation_scale": 0.5,
+    "retain_native_transitions": true,
+    "octave_shift": false
+  },
+  "phoneme_timing": {
+    "source": "model_native_duration_prediction",
+    "preserve_reviewed_syllable_and_note_grid": true,
+    "artificial_consonant_reinforcement": false,
+    "fixed_consonant_frame_fallback": false
+  },
+  "phrasing": {
+    "avoid_hard_note_and_rest_masking": true,
+    "retain_natural_phrase_boundaries": true,
+    "rest_cleanup": {
+      "source": "reviewed_score_note_intervals",
+      "lead_seconds": 0.19,
+      "release_seconds": 0.15,
+      "raised_cosine_ramp_seconds": 0.065,
+      "require_unity_during_notes": true
+    }
+  },
+  "quality_gate": {
+    "missing_native_model_or_unverified_implementation": "block",
+    "require_each_voice_independently": true,
+    "require_matched_loudness_reference_audition": true,
+    "require_score_time_and_pitch_verification": true,
+    "require_subjective_quality_approval_before_full_release": true
+  },
+  "note": "The audition profile was approved by George on December 27. Native predictors must be invoked for supported controls; never use zero variance as a fallback. The migration worker integration and verified full-score release remain pending. Do not cut over or release audio using the prior acoustic-only path.",
+  "variance": {
+    "source": "voicebank_native_variance_prediction",
+    "strength": 1,
+    "zero_fallback": false,
+    "model_parameters": {
+      "Shisakune Symphonic": [
+        "breathiness",
+        "voicing",
+        "tension"
+      ],
+      "Shisakune Smooth": [
+        "breathiness",
+        "voicing",
+        "tension"
+      ],
+      "Kiiro Soft": [
+        "tension"
+      ],
+      "Alex Floarea Awaken": [
+        "tension"
+      ],
+      "TIGER Disco": []
+    },
+    "no_variance_inputs": "explicitly verify model graph and skip predictor",
+    "note": "Acoustic variance inputs are not neutral at zero; pass the exact bank's native predictions. Synthetic fresh synthesis passed for all five. Full score worker integration and release verification remain pending."
+  },
+  "approval": {
+    "status": "approved",
+    "date": "2026-12-27",
+    "scope": "Private rehearsal rendering profile for all five selected configurations; full score verification and worker integration still required",
+    "validated": "Matched-level 20-second choir audition and exact-bank reference comparisons; user approved."
+  },
+  "acoustic": {
+    "diffusion_steps": 20,
+    "variance_strength": 1,
+    "corrective_eq": null,
+    "normalize_per_role": true,
+    "gain_peak_limit": 0.86,
+    "max_gain": 8,
+    "voiced_rms_target": 0.12
+  },
+  "long_phrase": {
+    "max_seconds": 35,
+    "preferred_window_seconds": 27,
+    "overlap_syllables": 2,
+    "crossfade_seconds": 0.11,
+    "prefer_bar_boundaries": true
+  }
+}

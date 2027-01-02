@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Üben3000 · Singen3000</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 100% 0,#166269,transparent 70%),radial-gradient(ellipse at 0 100%,#563960,transparent 70%),#22214d;color:#232453;font:1rem system-ui;padding:20px}
+main{width:min(100%,410px);background:#fffaf7;border-radius:22px;padding:clamp(24px,6vw,42px);box-shadow:0 20px 70px #100f3633}
+strong{font-size:.84rem;text-transform:uppercase;letter-spacing:2px;color:#844464}h1{font:normal 2.6rem/1.1 Georgia;margin:12px 0 30px;letter-spacing:-.04em}
+input,button{display:block;width:100%;font:inherit;border:1px solid #9896ac;padding:14px;border-radius:10px;margin-top:8px}button{background:#28285b;color:white;cursor:pointer;margin-top:18px;border:0;font-weight:600}button:hover{background:#47417d}p{margin:12px 0 0;color:#853557}p:empty{display:none}
+body{grid-template-columns:minmax(0,1fr);justify-items:center}main,input{min-width:0}input{font-size:16px}
+.password-row{display:flex;align-items:stretch;gap:8px;margin-top:8px}.password-row input{flex:1;margin:0;width:0}.password-row button{flex:none;width:auto;margin:0;padding:0 12px;color:#28285b;background:transparent;border:1px solid #9896ac;min-height:44px;font-size:.875rem}.password-row button:hover{background:#eeebf6}.password-row button:focus-visible{outline:2px solid #28285b;outline-offset:2px}</style>
+<main><strong>Singen3000</strong><h1>Üben3000</h1><form><label for="choir-password">Choir password</label><div class="password-row"><input id="choir-password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" id="password-visibility" aria-controls="choir-password">Show</button></div><button type="submit" id="unlock-button">Unlock</button></form><p role="status"></p></main>
+<script type="module">
+const form=document.querySelector('form'),msg=document.querySelector('p'),btn=document.getElementById('unlock-button'),input=document.getElementById('choir-password'),visibility=document.getElementById('password-visibility')
+function setPasswordVisible(visible){
+ input.type=visible?'text':'password'
+ visibility.textContent=visible?'Hide':'Show'
+ visibility.setAttribute('aria-label',visible?'Hide password':'Show password')
+}
+setPasswordVisible(false)
+visibility.addEventListener('click',()=>setPasswordVisible(input.type==='password'))
+const slot='singen-access-v1',nativeFetch=window.fetch.bind(window)
+const route=location.pathname.slice(1).replace(/\.html$/,'')||'home'
+const page=route==='requiescat'?'index':route==='harmony'?'long-tones':route
+async function openMusic(session){
+ const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(session.key),x=>x.charCodeAt(0)),'AES-GCM',false,['decrypt'])
+ async function read(name){
+  const res=await nativeFetch(session.files[name])
+  if(!res.ok)throw Error()
+  const b=new Uint8Array(await res.arrayBuffer())
+  return crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12),additionalData:new TextEncoder().encode(name)},key,b.subarray(12))
+ }
+ /*VALIDATOR*/
+ async function makePlayer(d){
+  checkPiece(d)
+  const base=new TextDecoder().decode(await read('member.html'))
+  const encode=x=>JSON.stringify(x).replaceAll('<','\\u003c')
+  const count=d.starts.length-1
+  const fields={title:d.title,composer:d.composer,parts:d.voices.length,bpm:d.bpm,count,initial:Math.min(count,5),voices:encode(d.voices),music:encode(d.music),starts:encode(d.starts),printedBars:encode(d.printedBars),beatTimes:encode(d.beatTimes??null),marks:encode(d.marks),audio:encode(d.audio.map(s=>'data:audio/mpeg;base64,'+s)),scores:encode(d.scores.map(([img,x])=>[img,x.map(v=>49+493*v)]))}
+  return base.replace(/@@(\w+)@@/g,(_,name)=>fields[name])
+ }
+ let html
+ if(page==='member'){
+  const id=new URLSearchParams(location.search).get('id')
+  if(!id||!session.listen)throw Error()
+  const response=await nativeFetch('/pieces?id='+encodeURIComponent(id),{headers:{Authorization:'Bearer '+session.listen}})
+  if(!response.ok)throw Error()
+  html=await makePlayer(await response.json())
+ }else html=new TextDecoder().decode(await read(page+'.html'))
+
+ try{sessionStorage.setItem(slot,JSON.stringify(session))}catch{}
+ document.open()
+ if(page==="library"&&session.upload)window.makePreview=makePlayer
+ window.fetch=async (url,...args)=>{
+  if(typeof url==='string'&&Object.hasOwn(session.files,url))return new Response(await read(url),{headers:{'Content-Type':'audio/mpeg'}})
+  return nativeFetch(url,...args)
+ }
+ document.write(html)
+ document.close()
+}
+async function unlock(saved){
+ btn.disabled=true;msg.textContent='Opening…'
+ try{
+  if(saved)return await openMusic(saved)
+  const r=await nativeFetch('/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:input.value})})
+  input.value=''
+  if(r.status===401){msg.textContent='Incorrect password. Please try again.';input.focus();return}
+  if(!r.ok)throw Error()
+  const session=await r.json()
+  await openMusic(session)
+ }catch{msg.textContent=saved?'Please enter the choir password again.':'Unable to open the music. Please try again.'}
+ finally{btn.disabled=false}
+}
+form.onsubmit=e=>{e.preventDefault();setPasswordVisible(false);unlock()}
+try{const saved=JSON.parse(sessionStorage.getItem(slot));if(saved)unlock(saved)}catch{}
+</script></html>

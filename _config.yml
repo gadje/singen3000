@@ -1,0 +1,4 @@
+# Keep renderer/backend source, tests and operator documentation out of the
+# public static Pages build. The public homepage and its assets are unchanged.
+exclude:
+  - ueben3000

@@ -1,0 +1,17 @@
+# Expressive speech candidate review (2027-01-02)
+
+**Research only.** Keep all five established DiffSinger singing profiles unchanged; no production activation. Unpitched speech, sung notes, rests and non-vocal events must stay distinct. User prefers arbitrary reviewed phoneme tokens rather than a language-specific grapheme-to-phoneme route, with a convincingly masculine and clean base voice.
+
+## Tiny-TTS noise investigation
+
+Pinned Scicom-intl/Tiny-TTS INT8 revision 9ead9b0c1d67386d8ba3f388bac7ce143866509b; actual direct-phone original technical nonce phrases only. At matched levels, original male shout tail was about -58 dBFS and whisper -70 dBFS. Artificial four-semitone lowering caused a shout tail around -24.6 dBFS and shortened duration by 65 ms: reject the shifted candidate. Full-precision graphs did not yield meaningful noise improvement (shout periodicity 73.0% versus quantized 74.2%). Learned nonharmonic energy is a substantial part of this voice. A model-native free-spectrum reduction restricted to independently periodic, stable-F0 vowel interiors left original boundaries, whisper and fricatives unchanged; whole-clip high-frequency change was only -0.26 dB and periodicity unchanged. Do not enable this processing or broad denoising. Do not promote transferred styles as approved natural shouts.
+
+## Separate native whisper candidate
+
+[fdemelo/x-vits-thorsten-emotional](https://huggingface.co/fdemelo/x-vits-thorsten-emotional), model revision `0e1c9533dd5fc728da62223cf62eff3f0f55e319`; official runtime revision `ae1afdf6ef595489f58e2716d898b2c9ec5c4c3f`. CC0 1.0 weights/data/base as documented; MIT official runtime, external dependency only. Actual recorded German male whisper, learned style/prosody, CPU ONNX, direct explicit phoneme token IDs. Native duration graph supplies frames per phone; score-aligned duration override not yet tested. Acoustic pronunciation and voice preference still require listening. Angry style is NOT a verified shout, do not use as substitute.
+
+Private audition, matched RMS -27 dBFS: complex original nonce phrase, Tiny-TTS tail -70 dBFS vs Thorsten -105 dBFS; 1.813 s vs 2.357 s; native Thorsten voiced-token fraction zero and independent waveform periodicity 4.2% vs Tiny-TTS 0%. Simpler nonce phrase both quiet tails and zero waveform periodicity; do not claim universal improvement. The model's symbol inventory includes all tested phones and some click symbol IDs, but actual click pronunciation is not demonstrated and must not be inferred from inventory coverage. Native duration vector totaled 203 × 256 samples at 22050 Hz for the complex phrase and 138 × 256 for the simple phrase. Never force duration by truncation, or silently map an unsupported phone.
+
+## Next steps
+
+Select separate whisper and shout profiles after listening; a quality shout candidate with genuine learned projection and direct phoneme control is still unresolved. Tiny-TTS is not approved solely because it can shout. OmniVoice documents whisper and ARPAbet controls but no true shout; Susurro documents whisper/urgent/direct IPA but no true shout. Higgs TTS 3's creator license excludes hosted product/service integration without a separate license; its direct phoneme interface is unverified. Do not substitute anger or loud gain for genuine shouting. Maintain capability-specific review, source-bound phoneme inventory and exact rhythmic target; reject unsupported or unverified pronunciation and technique. No model weights, output audio, user source or third-party code stored in the repository.

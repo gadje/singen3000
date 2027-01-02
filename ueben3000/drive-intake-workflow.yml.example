@@ -1,0 +1,25 @@
+name: Üben3000 private Drive metadata acceptance
+on:
+  push:
+    branches:
+      - ueben3000-renderer-migration
+    paths:
+      - '.github/workflows/ueben3000-drive-intake-test.yml'
+permissions: {}
+jobs:
+  preview:
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Test metadata classifier and persistent candidate queue
+        run: python3 -m unittest discover -s ueben3000/tests -p 'test_drive*.py' -v
+      - name: Read-only preview using stable folder and ownership config
+        env:
+          UEBEN_DRIVE_CONFIG: ${{ secrets.UEBEN_DRIVE_CONFIG }}
+        run: python3 ueben3000/drive_intake.py

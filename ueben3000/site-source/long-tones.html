@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harmony · Singen3000</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#24244e;font:16px/1.5 system-ui,sans-serif;background:linear-gradient(125deg,#f6eff6,#eff3fa 55%,#e0f2f1) fixed}
+main{width:min(960px,93%);margin:24px auto 60px}a{color:#443577;text-decoration:none;font-weight:600}
+header,.row,nav,.actions,.options{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{margin:18px 0 24px}header img{width:76px;border-radius:20px}header label{margin-left:auto}
+h1,h2,p{margin:0}h1{font: bold clamp(35px,6vw,58px)/1 Georgia;letter-spacing:-.04em}
+small{display:block;font-weight:700;font-size:.75rem;letter-spacing:.13em;text-transform:uppercase;color:#685284}
+button,select{font:inherit;color:inherit;cursor:pointer;background:white;border:1px solid #d5d4e5;border-radius:12px;padding:10px 15px;min-height:44px}
+button{font-weight:600}button:hover,select:hover{border-color:#765eb3}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #b683da;outline-offset:3px}
+nav{gap:8px}nav button{flex:1;text-align:left;padding:14px 18px;font-size:1.13rem}nav small{font-size:.69rem;margin-bottom:3px}
+nav button[aria-pressed=true]{background:#332b69;color:white;border-color:#332b69}nav button[aria-pressed=true] small{color:#ffcee8}
+section{margin-top:14px;border-radius:22px;background:#fff;padding:clamp(14px,3vw,28px);box-shadow:0 10px 28px #3530600d}
+label{display:flex;align-items:center;gap:8px;font-size:.94rem;font-weight:600}select{font-size:16px;padding:8px 10px}
+.row{margin-bottom:20px;gap:10px 18px}.row label{display:grid;gap:4px;flex:auto}.row label[hidden], [hidden]{display:none!important}
+.panel{padding:clamp(16px,3vw,28px);color:white;background:linear-gradient(120deg,#30255f,#222750 62%,#14495c);border-radius:16px}
+.panel small{color:#e1c4ef}.goal{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h2{font:normal clamp(24px,4vw,36px)/1.2 Georgia;margin:5px 0}.goal p{color:#dfdfef;font-size:.95rem}
+#pitch{font:bold clamp(42px,8vw,72px)/1 Georgia;color:#aff2e1;white-space:nowrap}canvas{width:100%;height:144px;display:block;margin:20px 0 10px}
+.readout{display:flex;justify-content:space-between;gap:8px;align-items:center;font-variant-numeric:tabular-nums}#reading{color:#adf2dc;font-size:1.1rem}#status{color:#eeebff}
+.actions{margin-top:18px;gap:9px}.actions button{flex:auto}#start{background:#176c65;color:white;border-color:transparent;min-width:135px}#next{background:#efebfb}
+.options{margin:20px 0 12px;gap:12px 24px}input{accent-color:#176c65;width:18px;height:18px;margin:0}
+#help,footer{font-size:.92rem;color:#595979}footer{text-align:center;margin:14px 0}#error{color:#892043;margin-top:12px}
+@media(max-width:600px){main{margin-top:14px}header img{width:50px;border-radius:12px}header{gap:10px;margin-bottom:16px}header label{width:100%;justify-content:space-between}header select{flex:auto}nav button{padding:10px 4px;font-size:.95rem;text-align:center}nav small{letter-spacing:0;font-size:.65rem}.goal p{font-size:.85rem}.row{gap:8px}.row label{font-size:.84rem}.actions button{padding:10px 8px;flex:1 1 43%}.readout{font-size:.86rem}#reading{font-size:.94rem}.options{gap:14px}canvas{height:120px}}
+#notation{margin:16px auto 0;background:#faf9ff;border-radius:12px;padding:4px}
+#notation svg{display:block;width:100%;max-width:400px;margin:auto;height:auto}
+@media(min-width:790px){.panel{display:grid;grid-template-columns:1fr 1.1fr;gap:14px 22px;align-items:center}.goal{grid-column:1/-1}#notation{grid-row:2/4;width:100%;margin:0}canvas{margin:0}.readout{grid-column:2}}
+</style></head>
+<body><main><a href="/">← Üben3000</a>
+<header><img alt="" src="data:image/webp;base64,LOGO_DATA"><div><small>Singen3000</small><h1>Harmony</h1></div>
+<label>My part <select id="voice"></select></label></header>
+<nav aria-label="Exercise level">
+<button aria-pressed="true"><small>Foundation</small>Unison</button>
+<button aria-pressed="false"><small>Next steps</small>Intervals</button>
+<button aria-pressed="false"><small>Further practice</small>Chords</button></nav>
+<section>
+<div class="row">
+<label>Sing<select id="note"></select></label>
+<label hidden>Interval<select id="interval"></select></label>
+<label hidden>Direction<select id="direction"></select></label>
+<label hidden>Chord<select id="quality"></select></label>
+<label hidden>Your part in the chord<select id="role"></select></label>
+<label>Hold for<select id="duration"><option value="5">5 seconds</option><option value="8" selected>8 seconds</option><option value="12">12 seconds</option><option value="16">16 seconds</option></select></label>
+</div>
+<div class="panel">
+<div class="goal"><div><small id="context">Foundation</small><h2 id="title"></h2><p id="prompt"></p></div><div id="pitch"></div></div>
+<div id="notation"></div>
+<canvas id="graph" aria-label="Your tuning over time. The middle band is within a quarter of a semitone."></canvas>
+<div class="readout"><b id="reading">Ready</b><span id="status" role="status">Take a breath</span></div>
+</div>
+<div class="actions"><button id="start">Start singing</button><button id="listen">Hear backing</button><button id="hint">Hear my note</button><button id="next">Next note →</button></div>
+<div class="options"><label><input id="speaker" type="checkbox">Using speakers</label><label hidden><input id="sustain" type="checkbox" checked>Sustain root</label><label hidden><input id="sustainChord" type="checkbox" checked>Sustain chord</label><label hidden><input id="guide" type="checkbox">Quiet guide</label><label><input id="auto" type="checkbox">Auto next</label></div>
+<p id="help"></p><p id="error" role="alert"></p>
+</section>
+<footer>Middle band ±0.25 semitones · A4 = 440 Hz · Your mic stays on this device.</footer>
+</main><script>
+/*ENGINE*/
+</script></body></html>

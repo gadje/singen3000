@@ -1,0 +1,25 @@
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 UEBEN_DATA=/data PATH=/opt/venv/bin:$PATH
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        python3 python3-venv curl ca-certificates libseccomp2 ffmpeg nodejs \
+        fontconfig fonts-dejavu-core fonts-liberation tesseract-ocr-eng libgtk-3-0t64 \
+        libasound2t64 libbsd0 libc6 libmd0 libx11-6 libxau6 libxcb1 libxdmcp6 libxext6 libxi6 libxrender1 libxtst6 xdg-utils zlib1g \
+    && curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        'https://github.com/Audiveris/audiveris/releases/download/5.11.0/Audiveris-5.11.0-ubuntu24.04-x86_64.deb' \
+        --output /tmp/audiveris.deb \
+    && echo 'f20113aaa33b3149ec8d6a09b2a7963360e65fafd92d69389987a85bbc3ec7a3  /tmp/audiveris.deb' | sha256sum -c - \
+    && dpkg-deb -x /tmp/audiveris.deb / \
+    && rm -rf /tmp/audiveris.deb /var/lib/apt/lists/* \
+    && groupadd -g 10001 renderer && useradd --no-log-init -u 10001 -g renderer -m renderer \
+    && mkdir -p /app /data && chown renderer:renderer /data \
+    && python3 -m venv /opt/venv
+WORKDIR /app
+COPY runtime/requirements.txt runtime/requirements.txt
+RUN pip install --no-cache-dir -r runtime/requirements.txt cryptography==46.0.3 gdown==5.2.0
+COPY runtime/ runtime/
+COPY worker.py job_format.py render_job.py native_render.py dashboard.py smoke_job.py score_xml.py score_prepare.py package_player.py validate_player.mjs omr_draft.py fly_runtime_boot.py ./
+COPY site-source/package.json site-source/package.json
+COPY site-source/worker/pieces.js site-source/worker/queue.js site-source/worker/
+# Root is only used to verify and chown the actual volume mount; boot drops UID/GID before doing any downloads or inference.
+USER root
+ENTRYPOINT ["python", "/app/fly_runtime_boot.py"]
