@@ -1,0 +1,70 @@
+name: Üben3000 secret-free CI
+on:
+  pull_request:
+    branches: [main]
+    paths: ['ueben3000/**', '.github/workflows/ueben3000-ci.yml', '_config.yml']
+  push:
+    branches: [main]
+    paths: ['ueben3000/**', '.github/workflows/ueben3000-ci.yml', '_config.yml']
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ueben3000-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Install pinned local test dependencies
+        working-directory: ueben3000
+        run: |
+          set -euo pipefail
+          if [[ $(node -p 'Number(process.versions.node.split(".")[0])') -lt 22 ]]; then
+            source "$NVM_DIR/nvm.sh"
+            nvm use 22
+            dirname "$(command -v node)" >> "$GITHUB_PATH"
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils ffmpeg openssl
+          python3 -m venv "$RUNNER_TEMP/ueben-ci"
+          "$RUNNER_TEMP/ueben-ci/bin/pip" install -r drive-requirements.txt cryptography==50.0.0 reportlab==4.4.10 numpy==2.3.5 scipy==1.17.0 Pillow==13.0.0 PyYAML==6.0.3 playwright==1.62.0
+          "$RUNNER_TEMP/ueben-ci/bin/python" -m playwright install --with-deps chromium
+          cd site-integration
+          npm ci --no-audit --no-fund
+          node tests/build-preview-script.mjs
+      - name: Python worker, durable pipeline, budget, publication and actual browser
+        working-directory: ueben3000
+        env:
+          PYTHONPATH: '.:runtime:tests'
+          UEBEN_BROWSER_TEST: '1'
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/ueben-ci/bin:$PATH"
+          python -m unittest discover -s tests -v
+      - name: Protected backend, large split transport, and rehearsal UI
+        working-directory: ueben3000
+        env:
+          PYTHONPATH: '.:runtime:tests'
+          UEBEN_PAGES_BROWSER_TEST: '1'
+          UEBEN_RUN_MINIFLARE: '1'
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/ueben-ci/bin:$PATH"
+          python -m unittest discover -s site-integration/tests -v
+          node site-integration/tests/performance-clock.mjs
+          (cd site-integration && node --test --test-concurrency=2 tests/*.test.mjs tests/*.integration.mjs)
+          (cd pages-staging && python -m unittest discover -v && node --test test_*.mjs)
+          (cd site-source && node --test test-melody.mjs)
+      - name: Experimental contracts (no private model or real score)
+        working-directory: ueben3000/techniques/experimental
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/ueben-ci/bin:$PATH"
+          python -m unittest -v test_direct_phonemes test_timed_speech
+          (cd unpitched-sidecar && python -m unittest discover -v)

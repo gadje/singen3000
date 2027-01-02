@@ -1,8 +1,8 @@
-# Üben3000 — standalone renderer (migration phases 1–2)
+# Üben3000 — standalone renderer
 
-This directory separates the expensive DiffSinger inference step from ChatGPT and from the public choir website. The **offline, private worker** renders explicitly reviewed phoneme/timing/pitch inputs. Phase 2 adds local Audiveris draft extraction, reviewed MusicXML preparation, an approved-render packager and a proposed protected Site integration. The worker does not fetch scores, infer missing score material, publish anything or run on a schedule. The publication client is a separate, explicit operator action, with an offline validation default; the proposed queued route has not been deployed. The existing website and publication workflow remain authoritative until a deliberate cutover.
+The active production worker runs on Fly.io with a private encrypted persistent volume. It handles owner-filtered Drive intake and protected uploads, verified score transcription and reuse, native DiffSinger rehearsal rendering, and source-bound protected publication. The existing member library remains the production entry point.
 
-**Current agreed design:** see [End-to-end pipeline](PIPELINE.md) for the private durable controller, Dot-first review escalation, source-bound evidence and production acceptance gates. Earlier milestone descriptions below are historical. The new controller and provider-ledger binding have offline tests; no production cutover.
+**Current operation:** see [Operations and CI](OPERATIONS.md); the [end-to-end design](PIPELINE.md) describes the durable pipeline and approval gates. The material below preserves historical migration milestones and is not a current deployment procedure.
 
 ## What was recovered
 
