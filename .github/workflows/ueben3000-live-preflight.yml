@@ -20,9 +20,11 @@ jobs:
         working-directory: ueben3000
         env: {PYTHONPATH: '.:tests'}
         run: python3 -m unittest -v tests/test_hosted_preflight.py
-      - name: Verify configured inactive service scope, no scores or paid work
+      - name: Verify both configured inactive service scopes, no scores or paid work
         working-directory: ueben3000
         env:
           UEBEN_STAGE_SERVICES: ${{ secrets.UEBEN_STAGE_SERVICES }}
           UEBEN_HOSTED_MEMBER_SERVICES: ${{ secrets.UEBEN_HOSTED_MEMBER_SERVICES }}
-        run: python3 hosted_service_preflight.py
+        run: |
+          test -n "$UEBEN_HOSTED_MEMBER_SERVICES" || { echo 'Hosted member service bundle is not configured'; exit 1; }
+          python3 hosted_service_preflight.py
