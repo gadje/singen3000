@@ -32,6 +32,7 @@ jobs:
           ctx="$(mktemp -d)"
           trap 'rm -rf "$ctx"' EXIT
           python3 ueben3000/stage_context.py "$ctx"
+          (cd "$ctx/code" && node --input-type=module -e "await import('./site-integration/worker/pieces.js'); await import('./site-source/worker/pieces.js')")
           docker pull 'registry.fly.io/ueben3000-renderer@sha256:ffedc6778bee7b590e1309d13118a8aa4be5c7b0922cb000479328ac36cdd23f'
           docker build --tag ueben-stage-smoke "$ctx"
           docker run --rm --network none --user 10001:10001 --entrypoint /opt/venv/bin/python ueben-stage-smoke /app/stage_image_probe.py

@@ -18,7 +18,7 @@ runtime/d3_native.py runtime/native_variance.py runtime/native_integrity.py
 runtime/rest_cleanup.py runtime/renderer.py runtime/restore.py runtime/verify.py
 runtime/requirements.txt site-source/package.json site-source/worker/pieces.js
 site-source/worker/queue.js site-integration/package.json
-site-integration/worker/pieces.js site-integration/worker/queue.js site-integration/worker/split-storage.js stage_image_probe.py'''.split())
+site-integration/worker/pieces.js site-integration/worker/hosted-policy.js site-integration/worker/queue.js site-integration/worker/split-storage.js stage_image_probe.py'''.split())
 
 def build(destination):
     destination=Path(destination);require(not destination.exists() or destination.is_dir() and not destination.is_symlink() and not any(destination.iterdir()),'Expected empty context directory')
