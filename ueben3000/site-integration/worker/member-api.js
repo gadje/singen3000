@@ -5,9 +5,10 @@
 import {checkMetadata} from './pieces.js';
 import {HEX,hex,sha,readManifest,manifestPath,streamSplitPlayer} from './split-storage.js';
 import {queue,ticket} from './queue.js';
+import {admitMemberUpload,UPLOAD_DDL} from './member-upload.js';
 const enc=new TextEncoder();
 const SIG='member-api-rate-v1:';
-export const MEMBER_DDL=[
+export const MEMBER_DDL=[...UPLOAD_DDL,
  'CREATE TABLE IF NOT EXISTS member_api_sessions (token_sha TEXT PRIMARY KEY, group_id TEXT NOT NULL, scope TEXT NOT NULL CHECK(scope IN (\'listen\',\'upload\')), expires INTEGER NOT NULL)',
  'CREATE INDEX IF NOT EXISTS member_api_session_group ON member_api_sessions(group_id)',
  'CREATE INDEX IF NOT EXISTS member_api_session_expiry ON member_api_sessions(expires)',
@@ -93,6 +94,7 @@ export async function memberApi(req,env,{localSynthetic=false,trustedClientId=nu
   if(path==='/v1/logout'){const s=await cap(req,env.DB,null,time);if(!s)return response(401);await env.DB.prepare('DELETE FROM member_api_sessions WHERE group_id=?').bind(s.group_id).run();return response(204);}
   if(path==='/v1/upload-queue'||path==='/v1/upload-score'){
    if(!await cap(req,env.DB,'upload',time))return response(403);
+   if(path==='/v1/upload-score')return await admitMemberUpload(req,env,headers,{localSynthetic,now});
    // Internal legacy capability used only server-side for existing protected
    // upload logic. Never returned to the frontend, never stored in Pages.
    const h=new Headers(req.headers);h.set('Authorization','Bearer '+await ticket(env));

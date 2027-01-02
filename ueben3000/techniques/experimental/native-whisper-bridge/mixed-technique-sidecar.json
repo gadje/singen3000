@@ -1,0 +1,653 @@
+{
+  "format": "ueben-experimental-unpitched-sidecar-1",
+  "source_sha": "a3c731aa72ae554be1e82d2996f5ee6e48e2cae330be533f2e5db0cbce52a147",
+  "canonical_sha": "a48d9a076ff0f41e29d65b99d846e38ba40f9f364a15a6224afb56f91fbcf01e",
+  "timing_sha": "2fef66331dc94459cb118068a072b1d7d88354cfc7cc727515dde38e654c8295",
+  "profiles_sha": "4fecf5425e59e55554c7be255232538dbbd255522315c37072b4534ed64cbe65",
+  "realization_sha": "7785b8188206e67f9fc448e1f82d224ae03df84d35a31b88aa8287a7ebb486bc",
+  "review_shas": [
+    "a43f195869b95b51bdc3f4ebed3546253085ad6f9d4456907da3cf78080f88de",
+    "3cabc3daafb40c19790342443d69bc1c56d9e5d3776df17781e871fa78109ace"
+  ],
+  "normal_profile_sha": "dcd55e4d8fccd88bc0b7fae8a74f1ed8d7ee53fbeb63336ad45828b95565934b",
+  "sample_rate": 44100,
+  "hop_size": 512,
+  "frames_total": 172,
+  "normal_note_event_ids": [
+    "B-0",
+    "B-2"
+  ],
+  "true_rests": [
+    {
+      "event_id": "S-3",
+      "lane": "L-S",
+      "part": "S",
+      "bar": 1,
+      "start_frame": 84,
+      "end_frame": 105
+    },
+    {
+      "event_id": "B-1",
+      "lane": "L-B",
+      "part": "B",
+      "bar": 1,
+      "start_frame": 84,
+      "end_frame": 105
+    },
+    {
+      "event_id": "A-1",
+      "lane": "L-A",
+      "part": "A",
+      "bar": 1,
+      "start_frame": 43,
+      "end_frame": 172
+    }
+  ],
+  "phrases": [
+    {
+      "phrase_id": "whisper-one",
+      "lane": "L-S",
+      "part": "S",
+      "profile_id": "tiny-tts-original-male-whisper-experimental",
+      "event_ids": [
+        "S-0",
+        "S-1",
+        "S-2"
+      ],
+      "start_frame": 0,
+      "end_frame": 84,
+      "lead_frames": 3,
+      "tail_frames": 33,
+      "technique": "speech_whisper",
+      "status": "isolated_experimental_render_candidate",
+      "publication_allowed": false,
+      "events": [
+        {
+          "event_id": "S-0",
+          "lane": "L-S",
+          "part": "S",
+          "bar": 1,
+          "profile_id": "tiny-tts-original-male-whisper-experimental",
+          "review_evidence_sha": "4656014d1956b12c70d325ffceb54c09da67454c85912a84d8823483123ae541",
+          "phones": [
+            {
+              "phone": "p",
+              "start_frame": 3,
+              "end_frame": 5,
+              "role": "consonant"
+            },
+            {
+              "phone": "ɑ",
+              "start_frame": 5,
+              "end_frame": 11,
+              "role": "nucleus"
+            }
+          ],
+          "nucleus_index": 1,
+          "release_end_frame": 11
+        },
+        {
+          "event_id": "S-1",
+          "lane": "L-S",
+          "part": "S",
+          "bar": 1,
+          "profile_id": "tiny-tts-original-male-whisper-experimental",
+          "review_evidence_sha": "42855857fadbac9108c2434924947d99ee678865e049434a67ca3b665dca92c6",
+          "phones": [
+            {
+              "phone": "t",
+              "start_frame": 19,
+              "end_frame": 24,
+              "role": "consonant"
+            },
+            {
+              "phone": "u",
+              "start_frame": 24,
+              "end_frame": 29,
+              "role": "nucleus"
+            }
+          ],
+          "nucleus_index": 1,
+          "release_end_frame": 29
+        },
+        {
+          "event_id": "S-2",
+          "lane": "L-S",
+          "part": "S",
+          "bar": 1,
+          "profile_id": "tiny-tts-original-male-whisper-experimental",
+          "review_evidence_sha": "95ebcc1e8d05c362858f9e15a18dcfb4cc609960901b46af8c45efa9f7ccdcf5",
+          "phones": [
+            {
+              "phone": "k",
+              "start_frame": 36,
+              "end_frame": 40,
+              "role": "consonant"
+            },
+            {
+              "phone": "ɛ",
+              "start_frame": 40,
+              "end_frame": 51,
+              "role": "nucleus"
+            }
+          ],
+          "nucleus_index": 1,
+          "release_end_frame": 51
+        }
+      ]
+    },
+    {
+      "phrase_id": "whisper-two",
+      "lane": "L-S",
+      "part": "S",
+      "profile_id": "tiny-tts-original-male-whisper-experimental",
+      "event_ids": [
+        "S-4",
+        "S-5",
+        "S-6"
+      ],
+      "start_frame": 105,
+      "end_frame": 172,
+      "lead_frames": 5,
+      "tail_frames": 19,
+      "technique": "speech_whisper",
+      "status": "isolated_experimental_render_candidate",
+      "publication_allowed": false,
+      "events": [
+        {
+          "event_id": "S-4",
+          "lane": "L-S",
+          "part": "S",
+          "bar": 1,
+          "profile_id": "tiny-tts-original-male-whisper-experimental",
+          "review_evidence_sha": "0131c9cb11752ffcceae68a752337fd8405534adfbf04e4aaf2608d9704fa00e",
+          "phones": [
+            {
+              "phone": "m",
+              "start_frame": 110,
+              "end_frame": 112,
+              "role": "consonant"
+            },
+            {
+              "phone": "ɔ",
+              "start_frame": 112,
+              "end_frame": 116,
+              "role": "nucleus"
+            }
+          ],
+          "nucleus_index": 1,
+          "release_end_frame": 116
+        },
+        {
+          "event_id": "S-5",
+          "lane": "L-S",
+          "part": "S",
+          "bar": 1,
+          "profile_id": "tiny-tts-original-male-whisper-experimental",
+          "review_evidence_sha": "cada44eb52ceb12d37e3ea68d382be2e421a49c4a4025f3bbdfda0519046f704",
+          "phones": [
+            {
+              "phone": "n",
+              "start_frame": 125,
+              "end_frame": 128,
+              "role": "consonant"
+            },
+            {
+              "phone": "ɪ",
+              "start_frame": 128,
+              "end_frame": 137,
+              "role": "nucleus"
+            }
+          ],
+          "nucleus_index": 1,
+          "release_end_frame": 137
+        },
+        {
+          "event_id": "S-6",
+          "lane": "L-S",
+          "part": "S",
+          "bar": 1,
+          "profile_id": "tiny-tts-original-male-whisper-experimental",
+          "review_evidence_sha": "867f8e332bbf76cc0217189a1941983781a2c7a67905b713415152e0782bdbc6",
+          "phones": [
+            {
+              "phone": "ʃ",
+              "start_frame": 142,
+              "end_frame": 146,
+              "role": "consonant"
+            },
+            {
+              "phone": "a",
+              "start_frame": 146,
+              "end_frame": 153,
+              "role": "nucleus"
+            }
+          ],
+          "nucleus_index": 1,
+          "release_end_frame": 153
+        }
+      ]
+    },
+    {
+      "phrase_id": "shout-held",
+      "lane": "L-A",
+      "part": "A",
+      "profile_id": "shout-placeholder-NOT-RENDERABLE",
+      "event_ids": [
+        "A-0"
+      ],
+      "start_frame": 0,
+      "end_frame": 43,
+      "lead_frames": 5,
+      "tail_frames": 23,
+      "technique": "speech_shout",
+      "status": "held_placeholder_no_renderer",
+      "publication_allowed": false,
+      "events": [
+        {
+          "event_id": "A-0",
+          "lane": "L-A",
+          "part": "A",
+          "bar": 1,
+          "profile_id": "shout-placeholder-NOT-RENDERABLE",
+          "review_evidence_sha": "3c8136ef8ddae71cd7262115094cf190d371de945caedcf7071adf5fc86f6bad",
+          "phones": [
+            {
+              "phone": "s",
+              "start_frame": 5,
+              "end_frame": 10,
+              "role": "consonant"
+            },
+            {
+              "phone": "a",
+              "start_frame": 10,
+              "end_frame": 20,
+              "role": "nucleus"
+            }
+          ],
+          "nucleus_index": 1,
+          "release_end_frame": 20
+        }
+      ]
+    }
+  ],
+  "full_event_ledger": [
+    {
+      "event_id": "S-0",
+      "lane": "L-S",
+      "part": "S",
+      "bar": 1,
+      "index": 0,
+      "onset_q": [
+        0,
+        1
+      ],
+      "duration_q": [
+        19,
+        43
+      ],
+      "kind": "unpitched",
+      "pitch": null,
+      "lyric": "pɑ",
+      "syllabic": "single",
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": "speech_whisper",
+      "marking": {
+        "marking_sha": "8e32e4dc38da43fe9183e9e4dfb3a6b44c5a9f72eb149036639f9a0035c030f6",
+        "scope_evidence_sha": "5e4d00459e22503614c93156c483a2b223d3535915ce70d8d583e47f1a7d95ea",
+        "technique": "speech_whisper",
+        "anchor_kind": "initial_phone",
+        "anchor_offset_q": [
+          3,
+          43
+        ],
+        "policy": "attack_only",
+        "sustain_end_offset_q": null,
+        "release_policy": "allow_release_before_written_end"
+      },
+      "crop_sha": "f4d3f074f668ba4bcc2dd037d3a79c0b995840f5269c8f6200bf1d4a3eeee22a"
+    },
+    {
+      "event_id": "S-1",
+      "lane": "L-S",
+      "part": "S",
+      "bar": 1,
+      "index": 1,
+      "onset_q": [
+        19,
+        43
+      ],
+      "duration_q": [
+        17,
+        43
+      ],
+      "kind": "unpitched",
+      "pitch": null,
+      "lyric": "tu",
+      "syllabic": "single",
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": "speech_whisper",
+      "marking": {
+        "marking_sha": "8e32e4dc38da43fe9183e9e4dfb3a6b44c5a9f72eb149036639f9a0035c030f6",
+        "scope_evidence_sha": "5e4d00459e22503614c93156c483a2b223d3535915ce70d8d583e47f1a7d95ea",
+        "technique": "speech_whisper",
+        "anchor_kind": "initial_phone",
+        "anchor_offset_q": [
+          0,
+          1
+        ],
+        "policy": "attack_only",
+        "sustain_end_offset_q": null,
+        "release_policy": "allow_release_before_written_end"
+      },
+      "crop_sha": "96275549c7f38716a8545fbe0e422b7ddb8128a5cd3afa2d505814f4962bc324"
+    },
+    {
+      "event_id": "S-2",
+      "lane": "L-S",
+      "part": "S",
+      "bar": 1,
+      "index": 2,
+      "onset_q": [
+        36,
+        43
+      ],
+      "duration_q": [
+        48,
+        43
+      ],
+      "kind": "unpitched",
+      "pitch": null,
+      "lyric": "kɛ",
+      "syllabic": "single",
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": "speech_whisper",
+      "marking": {
+        "marking_sha": "8e32e4dc38da43fe9183e9e4dfb3a6b44c5a9f72eb149036639f9a0035c030f6",
+        "scope_evidence_sha": "5e4d00459e22503614c93156c483a2b223d3535915ce70d8d583e47f1a7d95ea",
+        "technique": "speech_whisper",
+        "anchor_kind": "initial_phone",
+        "anchor_offset_q": [
+          0,
+          1
+        ],
+        "policy": "attack_only",
+        "sustain_end_offset_q": null,
+        "release_policy": "allow_release_before_written_end"
+      },
+      "crop_sha": "22a6caedfdf25d83295c6f530bfe6a26d859495afbb38dbf724e309e739f877e"
+    },
+    {
+      "event_id": "S-3",
+      "lane": "L-S",
+      "part": "S",
+      "bar": 1,
+      "index": 3,
+      "onset_q": [
+        84,
+        43
+      ],
+      "duration_q": [
+        21,
+        43
+      ],
+      "kind": "rest",
+      "pitch": null,
+      "lyric": null,
+      "syllabic": null,
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": null,
+      "marking": null,
+      "crop_sha": "6af63577b6df1d4133537183f5bbf234ad3e1d9832c525a290945d80ed4115da"
+    },
+    {
+      "event_id": "S-4",
+      "lane": "L-S",
+      "part": "S",
+      "bar": 1,
+      "index": 4,
+      "onset_q": [
+        105,
+        43
+      ],
+      "duration_q": [
+        20,
+        43
+      ],
+      "kind": "unpitched",
+      "pitch": null,
+      "lyric": "mɔ",
+      "syllabic": "single",
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": "speech_whisper",
+      "marking": {
+        "marking_sha": "afa06b43a40ed28a461675defbd5545d64ca1d2c8f83cca6ac75ec3114bac8d2",
+        "scope_evidence_sha": "3ba99ba53175722bc42173ac46c6f4f561e39b39cda125949afa6508f49039e9",
+        "technique": "speech_whisper",
+        "anchor_kind": "initial_phone",
+        "anchor_offset_q": [
+          5,
+          43
+        ],
+        "policy": "attack_only",
+        "sustain_end_offset_q": null,
+        "release_policy": "allow_release_before_written_end"
+      },
+      "crop_sha": "eade34d1973b846165ebc516916ec2e249ee2b4cfc61e80ee421bcc7abce492d"
+    },
+    {
+      "event_id": "S-5",
+      "lane": "L-S",
+      "part": "S",
+      "bar": 1,
+      "index": 5,
+      "onset_q": [
+        125,
+        43
+      ],
+      "duration_q": [
+        17,
+        43
+      ],
+      "kind": "unpitched",
+      "pitch": null,
+      "lyric": "nɪ",
+      "syllabic": "single",
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": "speech_whisper",
+      "marking": {
+        "marking_sha": "afa06b43a40ed28a461675defbd5545d64ca1d2c8f83cca6ac75ec3114bac8d2",
+        "scope_evidence_sha": "3ba99ba53175722bc42173ac46c6f4f561e39b39cda125949afa6508f49039e9",
+        "technique": "speech_whisper",
+        "anchor_kind": "initial_phone",
+        "anchor_offset_q": [
+          0,
+          1
+        ],
+        "policy": "attack_only",
+        "sustain_end_offset_q": null,
+        "release_policy": "allow_release_before_written_end"
+      },
+      "crop_sha": "7a97ebba99be8275a098ff109554f456443dc7a20625a4081ca4fd02b973988b"
+    },
+    {
+      "event_id": "S-6",
+      "lane": "L-S",
+      "part": "S",
+      "bar": 1,
+      "index": 6,
+      "onset_q": [
+        142,
+        43
+      ],
+      "duration_q": [
+        30,
+        43
+      ],
+      "kind": "unpitched",
+      "pitch": null,
+      "lyric": "ʃa",
+      "syllabic": "single",
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": "speech_whisper",
+      "marking": {
+        "marking_sha": "afa06b43a40ed28a461675defbd5545d64ca1d2c8f83cca6ac75ec3114bac8d2",
+        "scope_evidence_sha": "3ba99ba53175722bc42173ac46c6f4f561e39b39cda125949afa6508f49039e9",
+        "technique": "speech_whisper",
+        "anchor_kind": "initial_phone",
+        "anchor_offset_q": [
+          0,
+          1
+        ],
+        "policy": "attack_only",
+        "sustain_end_offset_q": null,
+        "release_policy": "allow_release_before_written_end"
+      },
+      "crop_sha": "054bc022353db7f38483003d8cfb0367d72f903f2486ad3352cdf33d53e5c372"
+    },
+    {
+      "event_id": "B-0",
+      "lane": "L-B",
+      "part": "B",
+      "bar": 1,
+      "index": 0,
+      "onset_q": [
+        0,
+        1
+      ],
+      "duration_q": [
+        84,
+        43
+      ],
+      "kind": "note",
+      "pitch": "A3",
+      "lyric": null,
+      "syllabic": null,
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": null,
+      "marking": null,
+      "crop_sha": "9703ec58d419882406565a7d6470c1bebe8e3096c5ccf400949b590931dfd54f"
+    },
+    {
+      "event_id": "B-1",
+      "lane": "L-B",
+      "part": "B",
+      "bar": 1,
+      "index": 1,
+      "onset_q": [
+        84,
+        43
+      ],
+      "duration_q": [
+        21,
+        43
+      ],
+      "kind": "rest",
+      "pitch": null,
+      "lyric": null,
+      "syllabic": null,
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": null,
+      "marking": null,
+      "crop_sha": "d83090b682d2eb5f2e49a4d2f683f6eb6980d49d04543a5a6966d6b5d76264bb"
+    },
+    {
+      "event_id": "B-2",
+      "lane": "L-B",
+      "part": "B",
+      "bar": 1,
+      "index": 2,
+      "onset_q": [
+        105,
+        43
+      ],
+      "duration_q": [
+        67,
+        43
+      ],
+      "kind": "note",
+      "pitch": "A3",
+      "lyric": null,
+      "syllabic": null,
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": null,
+      "marking": null,
+      "crop_sha": "c17aea1208a5224c4c47aba9f0dfcb03fc5fe280b3becd8b88d2a2273ae1ad0b"
+    },
+    {
+      "event_id": "A-0",
+      "lane": "L-A",
+      "part": "A",
+      "bar": 1,
+      "index": 0,
+      "onset_q": [
+        0,
+        1
+      ],
+      "duration_q": [
+        1,
+        1
+      ],
+      "kind": "unpitched",
+      "pitch": null,
+      "lyric": "sa",
+      "syllabic": "single",
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": "speech_shout",
+      "marking": {
+        "marking_sha": "9a6094917f80ab29482c4ff41d66ffcb4a286cb54bfe2355cc647b0a00a1a67d",
+        "scope_evidence_sha": "4b8bae5f494fd25453b101884f57c18e6f107a52c2e5a6b4a7fdbfafc7a02574",
+        "technique": "speech_shout",
+        "anchor_kind": "initial_phone",
+        "anchor_offset_q": [
+          5,
+          43
+        ],
+        "policy": "attack_only",
+        "sustain_end_offset_q": null,
+        "release_policy": "allow_release_before_written_end"
+      },
+      "crop_sha": "ba20f173b11294aad6cfee78f2e87ce9ff08fd35e8c2a17bc6a833fab4da7c41"
+    },
+    {
+      "event_id": "A-1",
+      "lane": "L-A",
+      "part": "A",
+      "bar": 1,
+      "index": 1,
+      "onset_q": [
+        1,
+        1
+      ],
+      "duration_q": [
+        3,
+        1
+      ],
+      "kind": "rest",
+      "pitch": null,
+      "lyric": null,
+      "syllabic": null,
+      "tie_start": false,
+      "tie_stop": false,
+      "technique": null,
+      "marking": null,
+      "crop_sha": "cc0e7791a636116d2a59141037f456105e1640c4f24b336d4a01b94e5b9daacf"
+    }
+  ],
+  "publication_allowed": false,
+  "requires_new_verified_technique_path": true,
+  "holds": [
+    "shout-held"
+  ]
+}

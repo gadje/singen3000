@@ -28,12 +28,16 @@ jobs:
           fi
           npm ci --no-audit --no-fund
           python3 -m venv "$RUNNER_TEMP/member-venv"
-          "$RUNNER_TEMP/member-venv/bin/pip" install playwright==1.62.0
+          "$RUNNER_TEMP/member-venv/bin/pip" install playwright==1.62.0 reportlab==4.4.10 numpy==2.3.5 scipy==1.17.0 Pillow==13.0.0 PyYAML==6.0.3 cryptography==50.0.0
           "$RUNNER_TEMP/member-venv/bin/python" -m playwright install --with-deps chromium
-          sudo apt-get install -y --no-install-recommends ffmpeg
-      - name: Persistent role, rate, revision and upload D1/R2 acceptance
+          sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils
+      - name: Persistent roles, exact approved packages and idempotent upload receipts
         working-directory: ueben3000/site-integration
-        run: node --test tests/member-api.integration.mjs
+        run: node --test tests/member-api.integration.mjs tests/member-upload.integration.mjs
+      - name: Authorized private upload-to-ledger HTTP and lost acknowledgement
+        working-directory: ueben3000
+        env: {PYTHONPATH: '.:runtime:tests'}
+        run: "$RUNNER_TEMP/member-venv/bin/python -m unittest -v site-integration/tests/test_upload_intake_http.py tests/test_upload_intake_client.py tests/test_source_register_client.py"
       - name: Static client and synthetic mock contract tests
         working-directory: ueben3000/pages-staging
         run: node --test test_protected_client.mjs test_protected_mock_api.mjs

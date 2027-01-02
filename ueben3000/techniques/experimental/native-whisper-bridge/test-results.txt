@@ -1,0 +1,15 @@
+test_consonant_duration_infeasible_rejected (test_native_bridge.BridgeTests.test_consonant_duration_infeasible_rejected) ... ok
+test_decoded_shared_rest_and_exact_mix (test_native_bridge.BridgeTests.test_decoded_shared_rest_and_exact_mix) ... ok
+test_exact_native_identity_and_frame_map (test_native_bridge.BridgeTests.test_exact_native_identity_and_frame_map) ... ok
+test_immutable_sidecar_and_profiles (test_native_bridge.BridgeTests.test_immutable_sidecar_and_profiles) ... ok
+test_locked_source_to_sidecar (test_native_bridge.BridgeTests.test_locked_source_to_sidecar) ... ok
+test_no_unknown_phone_fallback (test_native_bridge.BridgeTests.test_no_unknown_phone_fallback) ... ok
+test_quiet_phoneme_evidence_not_hidden (test_native_bridge.BridgeTests.test_quiet_phoneme_evidence_not_hidden) ... ok
+test_shout_no_artifact_and_guard (test_native_bridge.BridgeTests.test_shout_no_artifact_and_guard) ... ok
+test_sustained_nucleus_infeasible_rejected (test_native_bridge.BridgeTests.test_sustained_nucleus_infeasible_rejected) ... ok
+test_technical_pitch_must_remain_explicit_placeholder (test_native_bridge.BridgeTests.test_technical_pitch_must_remain_explicit_placeholder) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.014s
+
+OK

@@ -51,3 +51,30 @@ local HTTP browser fixture generates an original one-second technical sine MP3,
 serves it through the real private member API from the exact published synthetic
 package, and checks browser login/decoded stem hash/upload/missing permission/
 logout. It is not a real choir rehearsal piece and never writes to the live Site.
+
+### Exact member upload → private scheduler intake bridge
+
+`member-upload.js` handles only the new synthetic-mode authenticated upload
+route. It stores a content-bound immutable upload receipt first, validates the
+supplied PDF container and exact R2 bytes, then atomically commits the queue
+row and provenance receipt. Retries of the identical staged source reconcile
+without creating another job. Unknown legacy queue rows remain untouched: a
+file name or existing row never proves member upload provenance. A dedicated
+machine-only role (`UEBEN_UPLOAD_INTAKE_SECRET`, future stable provisioned
+secret, never a browser password) can list bounded exact queued receipts, read
+and verify the exact PDF by source/receipt SHA, and acknowledge only an explicit
+durable job ID. No CORS/browser access, no private capability in user responses,
+no arbitrary source read, no automatic rights, transcription, or publication.
+
+`upload_intake_client.py` consumes this exact private transport in explicit
+acquisition mode; default only plans, and the two-distinct-source intake capacity
+is shared with other pending jobs. Exact root/source receipt is bound to the
+private intake ledger and the already minted queue key is stored privately
+(destination-bound), not in changing GitHub secrets. If an acknowledgement is
+lost, re-offer the same durable source/job receipt without redownloading or
+rerendering. Separate independent rights and distribution permission still gate
+any provider/publication; same-backend publication may reuse the existing exact
+admitted upload capability only after that gate, never a different destination.
+Old upload rows require their own provenance migration/review. No live route or
+queue is changed. Local actual D1/R2 and HTTP/Python tests use one original
+technical PDF and test-only roles (no real score or token).

@@ -35,6 +35,11 @@ def register_for_publication(p,job,filename,registrar):
     row=p.db.execute('SELECT rights_sha FROM pipeline_rights WHERE job=?',(job,)).fetchone();require(row is not None,'Missing rights')
     rights=json.loads(p.artifact(attach_rights(p,job,row['rights_sha'])).read_text());require(rights['private_render_permission'] and rights['distribution_permission'],'Source not cleared for registration on rehearsal backend')
     require(isinstance(filename,str) and filename.lower().endswith('.pdf') and 5<=len(filename)<=200 and not any(ord(c)<32 or c in '/\\' for c in filename),'Invalid private filename')
+    # A verified upload already has a capability at this same destination.
+    # Reuse only after the independent distribution-rights gate above.
+    from upload_intake_client import publication_key
+    existing=publication_key(p,job,source,filename,getattr(registrar,'url',None))
+    if existing is not None:return existing
     p.db.execute('''CREATE TABLE IF NOT EXISTS source_registrations(source_sha TEXT PRIMARY KEY,filename TEXT NOT NULL,job_key TEXT NOT NULL,state TEXT NOT NULL,updated REAL NOT NULL)''')
     with tx(p.db):
         row=p.db.execute('SELECT * FROM source_registrations WHERE source_sha=?',(source,)).fetchone()
