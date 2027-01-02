@@ -5,8 +5,8 @@ from fly_drive_authorized_orchestrate import digests,PRIOR,NEW
 CAP=2_000_000
 STAGES={'source','rights','layout','transcribe','verify','compile','display','render','audio_qa','package','stage_player','publish','live_verify'}
 def main():
-    image=os.environ.get('STAGING_IMAGE','');flag=os.environ.get('UEBEN_TRIAL_ENABLE_PREVIEW','0')
-    need(re.fullmatch(r'registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}',image) and flag in ('0','1'),'Unexpected staging scope')
+    image=os.environ.get('STAGING_IMAGE','');flag=os.environ.get('UEBEN_TRIAL_ENABLE_PREVIEW','0');repair_flag=os.environ.get('UEBEN_TRIAL_CONTEXT_REPAIR','0')
+    need(re.fullmatch(r'registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}',image) and flag in ('0','1') and repair_flag in ('0','1'),'Unexpected staging scope')
     need(not any(os.environ.get(k) for k in ('OPENAI_API_KEY','ANTHROPIC_API_KEY','UEBEN_PUBLISH_SECRET','UEBEN_REVISION_SECRET')),'Unexpected non-staging credentials')
     need(api('GET').get('name')==APP,'Wrong app')
     ms=[x for x in api('GET','/machines') if x.get('state')!='destroyed'];vs=[x for x in api('GET','/volumes') if x.get('state') not in ('destroyed','destroying','pending_destroy','scheduling_destroy')]
@@ -14,13 +14,13 @@ def main():
     v=api('GET','/volumes/'+VID);need(v.get('encrypted') is True and v.get('size_gb')==10 and v.get('attached_machine_id')==MID,'Wrong encrypted volume')
     existing=digests(api('GET','/secrets'),PRIOR|{NEW})
     m=machine();prior=verify(m);need(m.get('state')=='stopped' and not prior.get('files') and (m.get('image_ref') or {}).get('digest')==OLD_IMAGE.split('@')[1],'Expected stopped original image')
-    nonce=secrets.token_hex(16);cfg={**prior,'image':image,'files':[],'env':{**(prior.get('env') or {}),'UEBEN_TEST_RUN_NONCE':nonce,'UEBEN_TRIAL_ENABLE_PREVIEW':flag}}
+    nonce=secrets.token_hex(16);cfg={**prior,'image':image,'files':[],'env':{**(prior.get('env') or {}),'UEBEN_TEST_RUN_NONCE':nonce,'UEBEN_TRIAL_ENABLE_PREVIEW':flag,'UEBEN_TRIAL_CONTEXT_REPAIR':repair_flag}}
     attempted=False
     try:
         attempted=True
         api('POST','/machines/'+MID,{'config':cfg,'skip_launch':True,'current_version':m['version']})
         staged=wait_state({'stopped','created'},180)
-        need((staged.get('image_ref') or {}).get('digest')==image.split('@')[1] and verify(staged).get('env',{}).get('UEBEN_TEST_RUN_NONCE')==nonce and verify(staged).get('env',{}).get('UEBEN_TRIAL_ENABLE_PREVIEW')==flag and not verify(staged).get('files'),'Staged image/scope differs')
+        need((staged.get('image_ref') or {}).get('digest')==image.split('@')[1] and verify(staged).get('env',{}).get('UEBEN_TEST_RUN_NONCE')==nonce and verify(staged).get('env',{}).get('UEBEN_TRIAL_ENABLE_PREVIEW')==flag and verify(staged).get('env',{}).get('UEBEN_TRIAL_CONTEXT_REPAIR')==repair_flag and not verify(staged).get('files'),'Staged image/scope differs')
         api('POST','/machines/'+MID+'/start')
         marker=re.compile('NOVEL_NOPAID_RESULT:'+nonce+r' (\{[^\n]+\})');failure=re.compile('NOVEL_NOPAID_FAILED:'+nonce+r' ([A-Za-z0-9_]{1,100})')
         done=False;deadline=time.monotonic()+3500

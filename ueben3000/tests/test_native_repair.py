@@ -68,6 +68,21 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(m.calls[0][0]['syllable0'],['ax'])
         self.assertEqual(m.calls[0][0]['syllable1'],['k','aa'])
         self.assertTrue(m.calls[0][1])
+    def test_context_variant_can_repair_lone_vowel_without_changing_phones(self):
+        p={'part':'B2','syllables':[syllable(['aa'],[(50,120,60)]),syllable(['aa'],[(160,230,62)])]}
+        y=np.zeros(280*HOP,np.float32);y[160*HOP:230*HOP]=tone(160,230,62)
+        pr={'sustained_flags':scan(y,p),'gain':1.0};m=Model()
+        result,bad,report=repair_part(y,p,'Alex Floarea Awaken',m,pr,rest_envelope,context_only=True)
+        self.assertEqual(bad,[]);self.assertEqual(report[0]['kind'],'native-context-window')
+        self.assertEqual(report[0]['context']['patch_frames'],[50,120])
+        self.assertTrue(all(caps is None and phones['syllable0']==['aa'] for phones,caps in m.calls))
+        self.assertTrue(np.allclose(result[:50*HOP],y[:50*HOP],atol=1/32767))
+        self.assertTrue(np.allclose(result[120*HOP:],y[120*HOP:],atol=1/32767))
+    def test_context_variant_failed_keeps_original_and_is_bounded(self):
+        p={'part':'B2','syllables':[syllable(['aa'],[(50,120,60)]),syllable(['aa'],[(120,190,62)])]}
+        y=np.zeros(240*HOP,np.float32);pr={'sustained_flags':scan(y,p),'gain':1.0};m=Model(True)
+        result,bad,report=repair_part(y,p,'Alex Floarea Awaken',m,pr,rest_envelope,max_transition_attempts=1,context_only=True)
+        self.assertEqual(report,[]);self.assertEqual(bad,pr['sustained_flags']);self.assertEqual(len(m.calls),1);self.assertTrue(np.array_equal(result,y))
     def test_invalid_prior_report_rejected(self):
         with self.assertRaises(ValueError):repair_part(self.y,self.part,'TIGER Disco',Model(),{'sustained_flags':[],'gain':1},rest_envelope)
     def test_score_rest_inside_hum_context_rejected(self):

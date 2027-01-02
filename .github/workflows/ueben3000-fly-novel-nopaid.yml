@@ -40,11 +40,12 @@ jobs:
           digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
           [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}$ ]]
           echo "ref=$digest" >> "$GITHUB_OUTPUT"
-      - name: Inspect aggregate technical QA counts from retained private render only
+      - name: Try one exact native context repair at the three held notes
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           STAGING_IMAGE: ${{ steps.image.outputs.ref }}
           UEBEN_TRIAL_ENABLE_PREVIEW: '1'
+          UEBEN_TRIAL_CONTEXT_REPAIR: '1'
         working-directory: ueben3000
         run: python3 fly_novel_nopaid_orchestrate.py
       - name: Remove registry credentials

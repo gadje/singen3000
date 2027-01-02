@@ -194,7 +194,7 @@ def render(root, runtime, db, row, owner):
         return False
 
 
-def repair(root,db,ident):
+def repair(root,db,ident,*,context_only=False):
     """Repair a retained Needs review candidate, atomically select only improvement."""
     with exclusive(root/'worker.lock') as owner:
         runtime=install_scripts(root)
@@ -211,7 +211,7 @@ def repair(root,db,ident):
         with tempfile.TemporaryDirectory(prefix='.repair-',dir=root/'outputs') as staging:
             stage=Path(staging);payload=stage/'input.json';payload.write_bytes(row['payload']);output=stage/'audio';output.mkdir()
             with exclusive(runtime/'queue.lock') as lock,(logdir/(attempt+'.log')).open('w') as stream:
-                subprocess.run([sys.executable,'-I',str(ROOT/'repair_job.py'),str(runtime),str(payload),str(source),str(output)],
+                subprocess.run([sys.executable,'-I',str(ROOT/'repair_job.py'),str(runtime),str(payload),str(source),str(output),*(['--native-context-only'] if context_only else [])],
                   check=True,timeout=3000,stdout=stream,stderr=subprocess.STDOUT,pass_fds=(lock.fileno(),owner.fileno()))
             candidate=check_output(output,job,ident,allow_review_flags=True)
             after=0
@@ -221,6 +221,15 @@ def repair(root,db,ident):
                 after+=len(b)
                 if a==b and old['sha256']!=new['sha256']:raise ValueError('Changed stem without reducing flags')
             if after>=initial:return initial,initial
+            if context_only:
+                # Independently check every category on old and proposed PCM
+                # before changing the retained row, not just sustained flags.
+                from pipeline_pcm import pcm_check
+                previous=pcm_check(source,job,original);proposed=pcm_check(output,job,candidate)
+                for old,new in zip(previous,proposed,strict=True):
+                    if (not set(new['short_flags'])<=set(old['short_flags']) or not set(new['connection_flags'])<=set(old['connection_flags'])
+                        or new['rest_noise_samples']>old['rest_noise_samples'] or new['peak']>.90):
+                        return initial,initial
             destination=root/'outputs'/attempt;output.rename(destination)
             # Original remains on volume. Switch only if the exact original
             # row still needs review. Approval/package remains a separate gate.

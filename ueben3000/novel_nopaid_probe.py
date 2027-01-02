@@ -69,8 +69,8 @@ def qa_counts(p,j):
     require(all(type(v) is int and v>=0 for v in out.values()),'Invalid QA aggregate')
     return out
 
-def run_trial(root,p,relay,cfg,key,*,enable_preview=False):
-    require(type(enable_preview) is bool,'Explicit private preview enable flag required')
+def run_trial(root,p,relay,cfg,key,*,enable_preview=False,context_repair=False):
+    require(type(enable_preview) is bool and type(context_repair) is bool,'Explicit isolated options required')
     rows=p.db.execute('SELECT id,source_sha FROM pipeline_jobs').fetchall()
     require(len(rows)==1,'Expected single isolated novel score')
     j,source=tuple(rows[0]);require(all(p.stage(j,s)['state']=='done' for s in ('source','rights','layout')),'Verified source, rights or layout missing')
@@ -88,14 +88,24 @@ def run_trial(root,p,relay,cfg,key,*,enable_preview=False):
     runner=Runner(p,root,preview_client=preview,playback_probe=probe if enable_preview else None)
     # No provider factory installed; exact original paid passes read locally.
     try:
-        counts=Counter(tick(p,runner,relay,cfg['dot_review_public_pem'].encode(),key,limit=8,stages={'transcribe','verify','compile','display'}))
+        counts=Counter()
+        if context_repair and p.stage(j,'audio_qa')['state']=='held':
+            # Reconcile a prepared local context attempt before any relay sync
+            # could consume a competing correction against its old candidate.
+            require(all(p.stage(j,s)['state']=='done' for s in ('transcribe','verify','compile','display','render')),'Context repair requires fully verified existing render')
+        else:counts.update(tick(p,runner,relay,cfg['dot_review_public_pem'].encode(),key,limit=8,stages={'transcribe','verify','compile','display'}))
         # Verify exact compiled size before touching render or package. Low
         # storage must not block source verification or consume a render.
         if all(p.stage(j,s)['state']=='done' for s in ('compile','display')):
             c,job=compiled(p,j)
             pcm=job['frames_total']*job['hop_size']*2*len(job['parts'])
             if p.stage(j,'package')['state']!='done' and shutil.disk_usage(root).free<max(512*1024*1024,3*pcm+256*1024*1024):counts['capacity_pending']+=1
-            else:counts.update(tick(p,runner,relay,cfg['dot_review_public_pem'].encode(),key,limit=8,stages={'render','audio_qa','package','stage_player'}))
+            else:
+                repair_status=None
+                if context_repair and p.stage(j,'audio_qa')['state']=='held':
+                    from held_context_repair import attempt
+                    repair_status=attempt(p,j,root,relay);counts['context_'+repair_status]+=1
+                if repair_status!='transport_pending':counts.update(tick(p,runner,relay,cfg['dot_review_public_pem'].encode(),key,limit=8,stages={'render','audio_qa','package','stage_player'}))
         counts=dict(counts)
     finally:
         require(budget_snapshot(p)==budget,'Paid ledger or cap changed in no-paid continuation')
@@ -115,15 +125,15 @@ def main():
     # Stable app secrets are unchanged; remove unrelated values from this
     # particular process. They are never used by the continuation.
     for k in ('UEBEN_DRIVE_CONFIG','UEBEN_DRIVE_SERVICE_ACCOUNT'):os.environ.pop(k,None)
-    cfg=parse(os.environ.get('UEBEN_STAGE_SERVICES',''));nonce=os.environ.get('UEBEN_TEST_RUN_NONCE','');flag=os.environ.get('UEBEN_TRIAL_ENABLE_PREVIEW','0')
-    require(re.fullmatch('[a-f0-9]{32}',nonce) is not None and flag in ('0','1'),'Invalid isolated run scope')
+    cfg=parse(os.environ.get('UEBEN_STAGE_SERVICES',''));nonce=os.environ.get('UEBEN_TEST_RUN_NONCE','');flag=os.environ.get('UEBEN_TRIAL_ENABLE_PREVIEW','0');repair_flag=os.environ.get('UEBEN_TRIAL_CONTEXT_REPAIR','0')
+    require(re.fullmatch('[a-f0-9]{32}',nonce) is not None and flag in ('0','1') and repair_flag in ('0','1'),'Invalid isolated run scope')
     key=root/'review-worker-private'/'history-bootstrap-private.pem'
     require(key.is_file() and not key.is_symlink() and key.stat().st_mode&0o077==0,'Persistent review recipient missing')
     raw=key.read_bytes();require(raw.startswith(b'-----BEGIN PRIVATE KEY-----'),'Unexpected private key')
     os.chown(root,10001,10001);os.chmod(root,0o700);os.setgroups([]);os.setgid(10001);os.setuid(10001)
     with exclusive(root/'pipeline-controller.lock'),contextlib.closing(Pipeline(root/'novel-source-acceptance'/'ledger')) as p:
         relay=Relay(cfg['origin'],cfg['review_worker'],platform_token=cfg['sites_dispatch'])
-        result=run_trial(root,p,relay,cfg,raw,enable_preview=flag=='1')
+        result=run_trial(root,p,relay,cfg,raw,enable_preview=flag=='1',context_repair=repair_flag=='1')
     print('NOVEL_NOPAID_RESULT:'+nonce,json.dumps(result,sort_keys=True),flush=True)
 
 if __name__=='__main__':

@@ -6,7 +6,7 @@ from pipeline import require
 ROOT=Path(__file__).resolve().parent
 FILES=tuple('''stage_executor.py novel_nopaid_probe.py paid_trial_probe.py paid_trial_key.py fly_novel_source_probe.py legacy_preview_probe.py stage_services.py pipeline.py pipeline_runner.py
 pipeline_intake.py pipeline_notation.py pipeline_compile.py pipeline_display.py performance_timing.py
-pipeline_native.py pipeline_pcm.py preview_client.py preview_browser.py
+pipeline_native.py pipeline_pcm.py held_context_repair.py preview_client.py preview_browser.py
 review_client.py review_exchange.py history_bootstrap.py drive_intake.py drive_preview.py
 drive_source.py drive_identity.py drive_authorized_inventory.py fly_drive_authorized_probe.py drive-requirements.txt gpt_score.py gpt_notation.py gpt_checkpoint.py gpt_provider.py
 gpt_layout.py gpt_real_benchmark.py gpt_real_resume.py localized_review.py
