@@ -8,7 +8,7 @@ function validateOrigin(value,local){
 }
 export class PracticeApi{
   #origin; #fetch; #clock; #session=null; #epoch=0;
-  constructor({origin,fetcher=globalThis.fetch,clock=()=>Date.now(),localTest=false}){this.#origin=validateOrigin(origin,localTest);if(typeof fetcher!=='function')throw Error('No fetch');this.#fetch=fetcher;this.#clock=clock;}
+  constructor({origin,fetcher=globalThis.fetch.bind(globalThis),clock=()=>Date.now(),localTest=false}){this.#origin=validateOrigin(origin,localTest);if(typeof fetcher!=='function')throw Error('No fetch');this.#fetch=fetcher;this.#clock=clock;}
   async #json(path,{method='GET',body=null,token=null,noContent=false}={}){
     const u=new URL(path,this.#origin);if(u.origin!==this.#origin||u.username||u.password)throw Error('Foreign backend destination');
     const headers={'Accept':'application/json'};if(body!==null)headers['Content-Type']='application/json';if(token)headers['Authorization']='Bearer '+token;

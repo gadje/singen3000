@@ -26,7 +26,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/pages-venv"
           "$RUNNER_TEMP/pages-venv/bin/pip" install playwright==1.62.0
           "$RUNNER_TEMP/pages-venv/bin/python" -m playwright install --with-deps chromium
-      - name: Verify mobile generic exercises and actual two-origin synthetic protected access
+      - name: Verify actual browser CORS, bound fetch and generic Pages navigation
         working-directory: ueben3000/pages-staging
         env: {UEBEN_PAGES_BROWSER_TEST: '1'}
         run: "$RUNNER_TEMP/pages-venv/bin/python -m unittest -v test_preview.Pages.test_generic_subpath_preview test_cors_browser.CorsBrowser.test_role_cors_and_logout"
