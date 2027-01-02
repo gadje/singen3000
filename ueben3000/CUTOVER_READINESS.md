@@ -56,13 +56,17 @@ actual read-only Drive identity/owner mapping have also passed private tests.
   compromise (as distinct from loss) requires separate revocation and incident
   review. Until real custody and deployment are verified, unresolved reviews
   remain held; unrelated work continues.
-- **Protected frontend**: desktop/mobile Pages generic subpath preview can be
-  tested independently, with private library/real login disabled. Cross-origin
-  short-lived listen/upload role contract and local synthetic backend are not
-  actual production auth. Do not copy legacy global decryption key to Pages.
-  Verify the real protected backend and token rights at exact configured origins
-  before allowing any private library in the static UI; public redesign,
-  association details and legal text require current verified user approval.
+- **Protected frontend**: desktop/mobile Pages generic subpath preview and
+  separately built local-only protected library have passed actual Chromium.
+  The latter reuses existing generic player/mixer/score/singing controls,
+  real persistent D1/R2 API and original synthetic technical MP3, with
+  password visibility, catalogue search, role-specific uploads and memory-only
+  sessions. Mobile full-viewport player keeps fixed playback controls
+  accessible; expiry while playing and explicit lock remove the frame and
+  clear buffers/credentials, no offline export or actual score assets in the
+  static build. No real backend origin, password, global unwrap key or public
+  deployment. Actual microphone compatibility with the user's device/choir
+  and real protected backend identity remain cutover checks.
 - **Publication/operation**: provision exact stable production service roles
   only once where needed, do not put mutable source/queue/score lists in secrets.
   Validate no paid provider can start without a separate approved budget and
@@ -71,6 +75,23 @@ actual read-only Drive identity/owner mapping have also passed private tests.
   Prove rollback, interrupted receipt recovery, distinct queue/admission and
   old/new scheduler exclusivity before switching. Redesign / frontend cutover
   is separately reversible; keep existing library and route usable.
+
+  Independent member-visible slot in `member-visibility.js` keeps the last
+  approved exact immutable package accessible while a newer canonical revision
+  awaits authorization or fails verification. Only the dedicated approval role
+  may atomically switch it after exact distribution, staging, publication and
+  live readback proof; D1 CAS and R2 rehash all assets. The Python
+  `member_visibility.py` adapter checks the prior ledger receipts; the
+  `member_visibility_client.py` local-only controller persists exact intent,
+  reconciles a lost approval reply by lookup, performs independent readback,
+  and restores the verified prior slot or suspends a failed first candidate.
+  Revocation/withdrawal hides it; stale approvals cannot reactivate it.
+  The legacy member API mismatch rule remains unchanged unless the explicit
+  synthetic stable-slot mode is selected. Actual synthetic D1/R2 interruption,
+  rollback, rights rejection, and HTTP/worker receipt/MP3 readback tests pass.
+  Real member visibility source/rights approval deserves its own stable role,
+  not mutable source IDs or files in secrets. No automatic live entrypoint or
+  real production authorization was configured.
 
 ## Readiness evaluator (no deployment)
 

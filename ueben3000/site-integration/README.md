@@ -78,3 +78,20 @@ admitted upload capability only after that gate, never a different destination.
 Old upload rows require their own provenance migration/review. No live route or
 queue is changed. Local actual D1/R2 and HTTP/Python tests use one original
 technical PDF and test-only roles (no real score or token).
+
+### Independent member-visible revision slot (local-only)
+
+The synthetic stable-slot mode uses an independent D1 member-visible pointer
+backed by immutable, exact source/package/rights/stage/publication/readback
+proof. A canonical publication pointer change does not expose an unapproved
+replacement or hide the last approved revision. The dedicated member-approval
+machine role verifies exact published candidate, manifest and every stem
+before atomic proof/slot CAS; separate rights evidence and complete prior
+pipeline receipts are checked by the Python proof builder. Exact prior slot
+rollback or safety suspension preserves approved/withdrawn state on a failed
+member readback. The durable worker adopts a lost approval response by exact
+proof lookup without repeating/transcribing/rendering the source. Tests
+exercise a D1 transaction interruption, prior package readback, rollback,
+withdrawal, and real loopback HTTP original technical sine MP3 readback from
+the isolated worker. This is a separate inactive mode, not a production route
+or rights grant. Legacy publication and member API remain unchanged by default.

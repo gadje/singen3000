@@ -57,12 +57,15 @@ async function cap(req,db,scope,now){
 }
 async function exactApproved(env,id){
  if(!HEX.test(id))return null;
- const r=await env.DB.prepare("SELECT a.package_hash,a.rights_sha FROM member_api_approved_sources a JOIN score_queue q ON q.id=a.source AND q.status='Published' WHERE a.source=? AND a.enabled=1").bind(id).first();
+ const stable=env.UEBEN_MEMBER_STABLE_SLOT==='1';
+ const r=await env.DB.prepare(stable?
+  "SELECT a.package_hash,a.rights_sha FROM member_visible_slots a JOIN member_visibility_proofs p ON p.proof_sha=a.proof_sha AND p.source=a.source AND p.package_hash=a.package_hash AND p.rights_sha=a.rights_sha JOIN score_queue q ON q.id=a.source AND q.status='Published' WHERE a.source=? AND a.enabled=1":
+  "SELECT a.package_hash,a.rights_sha FROM member_api_approved_sources a JOIN score_queue q ON q.id=a.source AND q.status='Published' WHERE a.source=? AND a.enabled=1").bind(id).first();
  if(!r||!HEX.test(r.package_hash)||!HEX.test(r.rights_sha))return null;
  // Check the currently published immutable identity, not merely an old object.
  const p=await env.BUCKET.head('players/'+id);if(!p||p.customMetadata?.storage!=='split-v1')return null;
  const slot=env.UEBEN_REVISION_ENABLED==='1'?await env.DB.prepare('SELECT package_hash FROM player_slots WHERE source=?').bind(id).first():null;
- const current=slot?.package_hash||p.customMetadata?.packageHash;if(current!==r.package_hash)return null;
+ const current=slot?.package_hash||p.customMetadata?.packageHash;if(!stable&&current!==r.package_hash)return null;
  const obj=await env.BUCKET.get(manifestPath(id,r.package_hash));const d=await readManifest(obj,id,r.package_hash);checkMetadata(d.metadata);
  // Callers stream exact approved candidate even if mutable pointer races.
  return {id,hash:r.package_hash,metadata:d.metadata};
@@ -103,7 +106,7 @@ export async function memberApi(req,env,{localSynthetic=false,trustedClientId=nu
   }
   if(!await cap(req,env.DB,'listen',time))return response(401);
   if(path==='/v1/catalogue'){
-   const rows=await env.DB.prepare("SELECT a.source FROM member_api_approved_sources a JOIN score_queue q ON q.id=a.source AND q.status='Published' WHERE a.enabled=1 ORDER BY a.source LIMIT 1001").all();if(rows.results.length>1000)return response(503);
+   const table=env.UEBEN_MEMBER_STABLE_SLOT==='1'?'member_visible_slots':'member_api_approved_sources';const rows=await env.DB.prepare("SELECT a.source FROM "+table+" a JOIN score_queue q ON q.id=a.source AND q.status='Published' WHERE a.enabled=1 ORDER BY a.source LIMIT 1001").all();if(rows.results.length>1000)return response(503);
    const entries=[];for(const row of rows.results){const x=await exactApproved(env,row.source);if(x)entries.push({id:x.id,title:x.metadata.title,composer:x.metadata.composer,parts:x.metadata.voices.length,bpm:x.metadata.bpm});}
    entries.sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));return response(200,{pieces:entries});
   }
