@@ -10,7 +10,7 @@ export const REVIEW_DDL=`CREATE TABLE IF NOT EXISTS review_relay (
  state TEXT NOT NULL CHECK(state IN ('pending','corrected','consumed','withdrawn')),
  created INTEGER NOT NULL
 )`;
-async function role(req,env){
+export async function role(req,env){
  const a=env.UEBEN_REVIEW_WORKER_SECRET,b=env.UEBEN_REVIEW_DOT_SECRET;
  const m=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('authorization')||'');
  if(!HEX.test(a||'')||!HEX.test(b||'')||a===b||!m)return null;
@@ -21,7 +21,7 @@ async function role(req,env){
  if(await crypto.subtle.verify('HMAC',await key(b),sig,msg))return 'dot';
  return null;
 }
-async function bounded(req){
+export async function bounded(req){
  if(req.headers.get('content-type')!=='application/json'||!req.body||Number(req.headers.get('content-length'))>MAX)return null;
  const reader=req.body.getReader(),chunks=[];let total=0;
  while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;
@@ -29,7 +29,7 @@ async function bounded(req){
  if(!total)return null;
  const raw=new Uint8Array(total);let n=0;for(const c of chunks){raw.set(c,n);n+=c.length;}return raw;
 }
-function envelope(raw,id,kind){
+export function envelope(raw,id,kind){
  try{
   const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
   return v&&Object.keys(v).sort().join(',')==='ciphertext,format,id,kind,nonce,wrapped_key'&&

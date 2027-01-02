@@ -33,18 +33,29 @@ actual read-only Drive identity/owner mapping have also passed private tests.
   private-render or distribution rights. Seven combined synthetic tests pass,
   including actual stage claims and separate rights holds. No automatic live
   entrypoint.
-- **Private review reliability**: existing encrypted outbox/role separation,
-  exact recipient public key and immutable offer/correction are verified.
-  A transient assistant computer can disappear; do not depend on its local
-  private receiver key being durable. Before general cutover choose secure
-  persistent reviewer key custody and recovery, or implement an owner-approved
-  exact reissue protocol: old encrypted envelope remains immutable; a new
-  authorized recipient public key, source/review/old-envelope digest and new
-  version must be bound by authenticated owner-role approval; the worker on its
-  encrypted volume re-encrypts only the already-retained exact evidence. Never
-  publish plaintext or private keys, reissue absent ownership proof, or infer
-  existing key custody. If no verified recovery/rotation route is available,
-  hold unresolved reviews and keep the remaining independent work running.
+- **Private review reliability**: existing encrypted outbox/role separation
+  and immutable offer/correction are verified. The transient cloud reviewer key
+  is not assumed to survive. Isolated `review_recovery.py` and
+  `review_recovery_client.py` plus separate D1/R2 recovery relay now implement
+  owner-signed key-loss reissue. The distinct pinned Ed25519 owner public key
+  and deployment hash authenticate an expiring exact source/review/evidence/
+  original-envelope/previous-version/recipient challenge. The worker reissues
+  only the already-retained verified plaintext, encrypting to the approved new
+  RSA reviewer key; old ciphertext and all signed authorization history remain
+  immutable. The new recipient proves exact packet and artifact hashes after
+  decryption. New version requires confirmed prior receipt; lost ack and
+  expired uncommitted authorization can be reconciled/renewed without new
+  ciphertext. Corrected or withdrawn review cannot be reopened this way.
+  Seven local tests and actual D1/R2 two-role HTTP reissue pass, including
+  rejected unsigned/expired/wrong-role offers, exact renewal and retries,
+  old ciphertext, latest version and original state. No private key, real
+  owner fingerprint, actual review evidence, or route activation in Git.
+  At cutover choose independently authorized durable owner key custody and
+  pin its public fingerprint in worker and relay; never paste private keys
+  in chat/Git, never use choir password as owner recovery authority. Key
+  compromise (as distinct from loss) requires separate revocation and incident
+  review. Until real custody and deployment are verified, unresolved reviews
+  remain held; unrelated work continues.
 - **Protected frontend**: desktop/mobile Pages generic subpath preview can be
   tested independently, with private library/real login disabled. Cross-origin
   short-lived listen/upload role contract and local synthetic backend are not

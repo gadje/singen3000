@@ -8,7 +8,7 @@ function setVisible(visible){$('password').type=visible?'text':'password';$('sho
 function closePlayer(){
  pending=null;clearTimeout(playerTimer);playerTimer=null;
  if(frame){try{frame.contentWindow?.disposeProtectedPlayer?.()}catch{}frame.remove();frame=null;}
- $('player').hidden=true;$('grid').hidden=false;
+ $('player').hidden=true;$('grid').hidden=false;document.body.style.overflow='';
 }
 function clear(){
  ++epoch;clearTimeout(sessionTimer);sessionTimer=null;expires=0;entries=[];canUpload=false;
@@ -40,7 +40,7 @@ async function open(entry){
   if(!active(id)||pending!==request)return;
   frame=document.createElement('iframe');frame.title='Rehearsal player';frame.setAttribute('sandbox','allow-scripts allow-same-origin');frame.setAttribute('allow','microphone');frame.referrerPolicy='no-referrer';
   pending={summary:entry,piece,id};
-  frame.src='./player-frame.html';$('player-frame').append(frame);$('grid').hidden=true;$('player').hidden=false;status('Loading rehearsal player…');
+  frame.src='./player-frame.html';$('player-frame').append(frame);$('grid').hidden=true;$('player').hidden=false;document.body.style.overflow='hidden';status('Loading rehearsal player…');
  }catch{if(active(id)&&pending===request){closePlayer();if(!api.unlocked())lock('Session ended. Please sign in again.');else status('The recording is unavailable. Try again.');}}
 }
 window.addEventListener('message',e=>{
@@ -65,7 +65,7 @@ $('login').onsubmit=async e=>{
 };
 $('search').oninput=renderList;
 $('back').onclick=()=>{if(active()){closePlayer();status('')}};
-$('logout').onclick=()=>lock(undefined,true);
+$('logout').onclick=$('player-logout').onclick=()=>lock(undefined,true);
 $('upload-form').onsubmit=async e=>{
  e.preventDefault();const id=epoch;if(!active(id)||!canUpload)return;const file=$('pdf').files[0];if(!file)return;
  $('upload').disabled=true;$('queue-status').textContent='Submitting PDF…';

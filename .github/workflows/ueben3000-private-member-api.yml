@@ -38,6 +38,13 @@ jobs:
         working-directory: ueben3000
         env: {PYTHONPATH: '.:runtime:tests'}
         run: "$RUNNER_TEMP/member-venv/bin/python -m unittest -v site-integration/tests/test_upload_intake_http.py tests/test_upload_intake_client.py tests/test_source_register_client.py"
+      - name: Exact signed reviewer recovery and legacy relay regression
+        working-directory: ueben3000/site-integration
+        run: PATH="$RUNNER_TEMP/member-venv/bin:$PATH" node --test tests/review-relay.integration.mjs tests/review-recovery.integration.mjs
+      - name: Durable reviewer key recovery tests
+        working-directory: ueben3000
+        env: {PYTHONPATH: '.:runtime:tests'}
+        run: "$RUNNER_TEMP/member-venv/bin/python -m unittest -v tests/test_review_recovery.py"
       - name: Static client and synthetic mock contract tests
         working-directory: ueben3000/pages-staging
         run: node --test test_protected_client.mjs test_protected_mock_api.mjs test_protected_player_data.mjs

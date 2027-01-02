@@ -6,7 +6,7 @@ ROOT=Path(__file__).parent
 class FullMemberPlayer(unittest.TestCase):
  def test_generic_player_lock_expiry_and_upload(self):
   from playwright.sync_api import sync_playwright,expect
-  env={**os.environ,'MEMBER_FIXTURE_TTL_MS':'20000'}
+  env={**os.environ,'MEMBER_FIXTURE_TTL_MS':'30000'}
   proc=subprocess.Popen(['node',str(ROOT/'member-api-browser-fixture.mjs')],stdout=subprocess.PIPE,text=True,env=env)
   try:
    line=proc.stdout.readline()
@@ -20,15 +20,16 @@ class FullMemberPlayer(unittest.TestCase):
     page.locator('#search').fill('not found');expect(page.locator('#empty')).to_contain_text('No matching');page.locator('#search').fill('synthetic');page.locator('.piece').click()
     frame=page.frame_locator('iframe');expect(frame.locator('h1')).to_have_text('Original synthetic tone');expect(frame.locator('#sheet')).to_be_visible();expect(frame.locator('#save')).to_have_count(0);expect(frame.locator('#saveMobile')).to_have_count(0)
     # Actual legacy rehearsal engine, not a bespoke test-only audio button.
-    frame.locator('#sound').select_option('Robot Choir');frame.locator('#metronome').check();frame.locator('#loop').click();frame.locator('#phonePlay').click()
+    frame.locator('#sound').select_option('Robot Choir');frame.locator('#metronome').check();frame.locator('#loop').click();frame.locator('#phonePlay').click(timeout=5000)
     expect(frame.locator('#phonePlay')).to_have_text('Pause',timeout=8000);page.frames[-1].wait_for_function("()=>rawRobot.length===1 && rawRobot[0]?.duration>0.85 && running && ctx.state==='running'",timeout=8000)
-    frame.locator('#phonePlay').click();expect(frame.locator('#phonePlay')).to_have_text('Play')
+    frame.locator('#phonePlay').click(timeout=5000);expect(frame.locator('#phonePlay')).to_have_text('Play')
     page.locator('#back').click();expect(page.locator('iframe')).to_have_count(0);page.locator('.piece').click();expect(page.frame_locator('iframe').locator('h1')).to_have_text('Original synthetic tone')
-    # Wait for the real server-issued TTL (not a synthetic JS clock).
-    expect(page.locator('#status')).to_contain_text('session expired',timeout=22000);expect(page.locator('iframe')).to_have_count(0);expect(page.locator('#list')).to_be_empty();expect(page.locator('#login')).to_be_visible()
+    frame=page.frame_locator('iframe');frame.locator('#sound').select_option('Robot Choir');frame.locator('#loop').click();frame.locator('#phonePlay').click(timeout=5000);page.frames[-1].wait_for_function("()=>running",timeout=8000)
+    # Expiration removes a currently playing frame; the TTL is real.
+    expect(page.locator('#status')).to_contain_text('session expired',timeout=35000);expect(page.locator('iframe')).to_have_count(0);expect(page.locator('#list')).to_be_empty();expect(page.locator('#login')).to_be_visible()
     page.locator('#password').fill('synthetic-upload-only');page.get_by_role('button',name='Unlock').click();expect(page.locator('#uploads')).to_be_visible()
     page.locator('#pdf').set_input_files({'name':'original-ui-fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-1.0\nTechnical UI fixture, not music\n%%EOF'});page.locator('#upload').click();expect(page.locator('#queue-status')).to_contain_text('Score received')
-    page.locator('#logout').click();expect(page.locator('#login')).to_be_visible();expect(page.locator('#uploads')).to_be_hidden();expect(page.locator('#queue-status')).to_be_empty()
+    page.locator('.piece').click();expect(page.frame_locator('iframe').locator('h1')).to_have_text('Original synthetic tone');page.locator('#player-logout').click();expect(page.locator('iframe')).to_have_count(0);expect(page.locator('#login')).to_be_visible();expect(page.locator('#uploads')).to_be_hidden();expect(page.locator('#queue-status')).to_be_empty()
     self.assertEqual(page.evaluate('()=>[localStorage.length,sessionStorage.length]'),[0,0]);self.assertEqual(page.context.cookies(),[])
     self.assertTrue(any(x.startswith(back+'/v1/piece?id=') for x in requests));self.assertFalse(any('synthetic-member-only' in x or 'synthetic-upload-only' in x for x in requests));self.assertTrue(all(x.startswith((front+'/',back+'/','data:','blob:')) for x in requests));self.assertEqual(errors,[]);browser.close()
   finally:proc.terminate();proc.wait(timeout=20);proc.stdout.close()
