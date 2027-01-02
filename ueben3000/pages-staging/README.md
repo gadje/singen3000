@@ -66,3 +66,29 @@ is a localhost-only two-origin HTTP mock with original placeholder catalogue;
 `test_cors_browser.py` exercises actual Playwright CORS, visible password toggle,
 member vs upload, login/logout, no tokens in URL or Web Storage, and rejection
 from an unapproved frontend origin. No real account/password is used.
+
+
+## Protected library interface (separate local-only build)
+
+`node build_protected_library.mjs NEW_DIR http://127.0.0.1:PORT` builds an
+isolated static library against the synthetic backend fixture only (not the
+blank generic preview and never the actual site). It uses the approved
+generic rehearsal-player controls via the existing `member-base.html`,
+sing/mixer/mobile/theme builders, and the same exact server metadata
+validator. Runtime player data is bound to the selected catalogue identity;
+titles are rendered as text and all template fields escaped by context. No
+score, stem, password, token, or global unwrap key is embedded in the build.
+The player is a trusted same-origin frame with a separate restrictive CSP;
+the parent never transfers a session or password into it. Offline export is
+removed in this prototype, pending rights/deployment policy. Lock/expiry
+removes the frame, stops audio and mic where instantiated, resets pending
+requests, clears the catalogue/search/upload input and memory-only role.
+Only authenticated upload role exposes PDF intake. Password visibility
+resets on submit. Bounded streamed JSON and stale authorization responses
+cannot reopen a locked session or invalidate a newer session.
+
+The original persistent D1/R2 browser hash test remains separate; the new
+full-player browser fixture exercises the actual generic UI via two origins
+and the original technical one-second sine transport fixture. There are no
+real source assets or live backend configuration here. Browser/microphone
+acceptance remains separate from real service and owner cutover approval.

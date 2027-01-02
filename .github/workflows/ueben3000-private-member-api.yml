@@ -40,8 +40,8 @@ jobs:
         run: "$RUNNER_TEMP/member-venv/bin/python -m unittest -v site-integration/tests/test_upload_intake_http.py tests/test_upload_intake_client.py tests/test_source_register_client.py"
       - name: Static client and synthetic mock contract tests
         working-directory: ueben3000/pages-staging
-        run: node --test test_protected_client.mjs test_protected_mock_api.mjs
+        run: node --test test_protected_client.mjs test_protected_mock_api.mjs test_protected_player_data.mjs
       - name: Actual two-origin private synthetic player and original tone hash via Chromium
         working-directory: ueben3000/site-integration
         env: {UEBEN_PAGES_BROWSER_TEST: '1'}
-        run: "$RUNNER_TEMP/member-venv/bin/python -m unittest -v tests/test_member_api_browser.py"
+        run: "$RUNNER_TEMP/member-venv/bin/python -m unittest -v tests/test_member_api_browser.py tests/test_full_member_player.py"
