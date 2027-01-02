@@ -24,13 +24,18 @@ The independent engineering work above used reversible technical fixtures.
 "Verified in a fixture" is not "production verified"; do not copy fixture
 receipts into the real cutover checklist or use placeholders as approvals.
 
-1. **Destination and identity.** Candidate static path is the existing GitHub
-   Pages project subpath, `https://gadje.github.io/singen3000/practiceroom/`.
-   This is a provisional URL, not a DNS or Pages settings decision. Establish
-   the actual public website origin/path, exact private backend origin and
-   current access configuration; keep the existing protected Site and its
-   library unchanged. If a custom domain is intended, confirm ownership and
-   DNS/mail consequences separately, not by guessing. Independently test the
+1. **Destination and identity.** Intended custom-domain static page:
+   `https://singen3000.com/practiceroom/` (frontend origin `https://singen3000.com`).
+   The owner confirmed the domain is set up but temporarily disconnected
+   from GitHub Pages on 2027-01-02. Leave it disconnected until separately
+   authorized; do not change DNS, mail, the Pages settings or the live site.
+   `https://gadje.github.io/singen3000/practiceroom/` remains only a possible
+   temporary test path, not an additional production CORS origin. Use the
+   exact approved origin, not a wildcard; check the custom-domain root path
+   with relative links and assets. Establish the exact protected backend
+   origin and current access configuration, leaving the existing protected
+   Site and library unchanged. Privately verify domain ownership, DNS/mail
+   consequences and HTTPS before a separately approved reconnection. Independently test the
    actual hosted platform's trusted ingress identity, CORS/preflight, direct
    member endpoint and access isolation. Never send a platform dispatch token,
    shared decryption key or machine role to a public Pages client.
