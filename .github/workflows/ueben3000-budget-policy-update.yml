@@ -1,0 +1,66 @@
+name: Üben3000 approved budget-only policy update
+on:
+  push:
+    branches: [ueben3000-renderer-migration]
+    paths: ['.github/workflows/ueben3000-budget-policy-update.yml']
+permissions: {}
+concurrency:
+  group: ueben3000-fly-provision
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.repository == 'gadje/singen3000' && github.ref == 'refs/heads/ueben3000-renderer-migration' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with: {persist-credentials: false}
+      - name: Test budget revision, preserved reservations and private policy scope
+        working-directory: ueben3000
+        env: {PYTHONPATH: '.:tests'}
+        run: |
+          python3 -m unittest -v tests/test_budget_policy.py tests/test_budget_bridge.py
+          node --test site-integration/tests/budget-policy-transport.test.mjs
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
+        with: {version: '0.5.42'}
+      - name: Authenticate private registry
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl auth docker
+      - name: Build only budget-handling overlay on exact current production image
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          ctx="$(mktemp -d)"
+          trap 'rm -rf "$ctx"' EXIT
+          cp ueben3000/{budget_policy.py,production_controller.py,fly_production_boot.py} "$ctx/"
+          cat > "$ctx/Dockerfile" <<'DOCKER'
+          FROM registry.fly.io/ueben3000-renderer@sha256:8d2d14354783de95062311cdfdf5439b8a27654b309011386a67dc7023ab7b66
+          COPY --chown=0:10001 --chmod=0550 *.py /app/
+          DOCKER
+          docker pull 'registry.fly.io/ueben3000-renderer@sha256:8d2d14354783de95062311cdfdf5439b8a27654b309011386a67dc7023ab7b66'
+          image="registry.fly.io/ueben3000-renderer:budget-policy-${GITHUB_SHA}"
+          docker build --tag "$image" "$ctx"
+          docker run --rm --network none --user 10001:10001 --entrypoint /opt/venv/bin/python "$image" /app/stage_image_probe.py
+          set +e
+          denied=$(docker run --rm --network none "$image")
+          code=$?
+          set -e
+          test "$code" -eq 1
+          test "$denied" = "PRODUCTION_TICK_NOT_COMPLETED: ValueError"
+          docker push "$image"
+          digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
+          [[ "$digest" =~ ^registry\.fly\.io/ueben3000-renderer@sha256:[a-f0-9]{64}$ ]]
+          echo "ref=$digest" >> "$GITHUB_OUTPUT"
+      - name: Apply exact approved budget with zero paid calls and retain existing schedule
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          UEBEN_STAGE_SERVICES: ${{ secrets.UEBEN_STAGE_SERVICES }}
+          BUDGET_IMAGE: ${{ steps.image.outputs.ref }}
+        working-directory: ueben3000
+        run: python3 fly_budget_policy_update.py
+      - name: Remove registry credential
+        if: always()
+        run: docker logout registry.fly.io

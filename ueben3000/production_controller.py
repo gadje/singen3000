@@ -32,6 +32,7 @@ from publish_revision import RevisionPublisher
 from member_visibility_client import VisibilityClient,MemberReadback,advance,_schema
 from gpt_provider import OpenAIProvider
 from budget_bridge import adopt,snapshot_external
+from budget_policy import install_revision
 from worker import exclusive
 
 
@@ -42,7 +43,7 @@ def authorize(plan,receipts,locks,member_raw,drive_raw,*,locked_plan_sha,locked_
     return scope
 
 
-def install_budget(p,root,plan,*,prior_scope_sha,locked_prior_cost_sha):
+def install_budget(p,root,plan,*,prior_scope_sha,locked_prior_cost_sha,budget_override=None,deployment_sha=None):
     # The known private source acceptance ledger must be reconciled before any
     # paid provider can start. Do not silently drop prior costs on cutover.
     if not plan['allow_paid']:return None
@@ -50,6 +51,8 @@ def install_budget(p,root,plan,*,prior_scope_sha,locked_prior_cost_sha):
     receipt=snapshot_external(Path(root)/'novel-source-acceptance'/'ledger',prior_scope_sha)
     adopt(p,receipt,locked_sha=locked_prior_cost_sha)
     month=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m')
+    if budget_override is not None:
+        policy,lock=budget_override;install_revision(p,month,plan,policy,deployment_sha=deployment_sha,locked_sha=lock);return month
     row=p.db.execute('SELECT monthly_micros,default_score_micros FROM api_budget WHERE month=?',(month,)).fetchone()
     limits=(plan['monthly_micros'],plan['per_source_micros'])
     require(row is None or tuple(row)==limits,'Existing approved budget differs; reconcile rather than overwrite')
@@ -57,12 +60,14 @@ def install_budget(p,root,plan,*,prior_scope_sha,locked_prior_cost_sha):
     return month
 
 
-def prepare_budget_policy(p,root,plan,*,prior_scope_sha,locked_prior_cost_sha):
+def prepare_budget_policy(p,root,plan,*,prior_scope_sha,locked_prior_cost_sha,budget_override=None,budget_override_required=False,deployment_sha=None):
     """An accounting failure disables only paid routes and remains visible."""
     try:
-        month=install_budget(p,root,plan,prior_scope_sha=prior_scope_sha,locked_prior_cost_sha=locked_prior_cost_sha)
-        status='disabled' if month is None else 'ready' if os.environ.get('OPENAI_API_KEY') else 'provider_unavailable'
-        return month,plan,status
+        require(not budget_override_required or budget_override is not None,'Approved budget policy transport unavailable')
+        month=install_budget(p,root,plan,prior_scope_sha=prior_scope_sha,locked_prior_cost_sha=locked_prior_cost_sha,budget_override=budget_override,deployment_sha=deployment_sha)
+        effective=plan if budget_override is None else {**plan,'monthly_micros':budget_override[0]['monthly_micros'],'per_source_micros':budget_override[0]['per_source_micros'],'allow_paid':budget_override[0]['per_source_micros']>0}
+        status='disabled' if month is None or not effective['allow_paid'] else 'ready' if os.environ.get('OPENAI_API_KEY') else 'provider_unavailable'
+        return month,effective,status
     except (ValueError,RuntimeError,OSError,sqlite3.Error):
         # Never charge against a reset/missing historical debit. Keep verified
         # reuse, independent rendering and exact publication available.
@@ -158,7 +163,7 @@ def publication_tick(p,runner,drive_db,scope,client,reader,*,limit=8):
     return dict(result)
 
 
-def run(root,plan,receipts,locks,*,member_raw,stage_raw,drive_raw,drive_identity_raw,locked_plan_sha,locked_deployment_sha,prior_scope_sha=None,locked_prior_cost_sha=None,limit=16):
+def run(root,plan,receipts,locks,*,member_raw,stage_raw,drive_raw,drive_identity_raw,locked_plan_sha,locked_deployment_sha,prior_scope_sha=None,locked_prior_cost_sha=None,limit=16,budget_override=None,budget_override_required=False):
     """Exact approved plan only. Stable service roles, not mutable queue IDs.
 
     The runtime's private-mounted configuration and owner approval receipts
@@ -169,7 +174,7 @@ def run(root,plan,receipts,locks,*,member_raw,stage_raw,drive_raw,drive_identity
     key=root/'review-worker-private'/'history-bootstrap-private.pem';require(key.is_file() and not key.is_symlink() and key.stat().st_mode&0o077==0,'Persistent worker review recipient missing')
     pem=key.read_bytes();require(pem.startswith(b'-----BEGIN PRIVATE KEY-----'),'Unexpected private key')
     with exclusive(root/'pipeline-controller.lock'),contextlib.closing(Pipeline(root/'pipeline')) as p,contextlib.closing(connect(root/'drive-intake')) as d,contextlib.ExitStack() as exits:
-        month,effective_plan,budget_status=prepare_budget_policy(p,root,plan,prior_scope_sha=prior_scope_sha,locked_prior_cost_sha=locked_prior_cost_sha)
+        month,effective_plan,budget_status=prepare_budget_policy(p,root,plan,prior_scope_sha=prior_scope_sha,locked_prior_cost_sha=locked_prior_cost_sha,budget_override=budget_override,budget_override_required=budget_override_required,deployment_sha=locked_deployment_sha)
         drive=None;upload=UploadIntake(scope.backend,scope.token('upload_intake'))
         try:
             identity=exits.enter_context(contextlib.closing(DriveIdentity(drive_identity_raw)))

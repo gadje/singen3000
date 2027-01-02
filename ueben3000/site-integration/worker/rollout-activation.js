@@ -21,3 +21,15 @@ export async function rolloutActivation(req,env){
  try{const a=JSON.parse(raw);if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).sort().join(',')!==fields||a.format!=='ueben-production-activation-1'||!HEX.test(a.plan_sha||'')||!HEX.test(a.deployment_sha||'')||a.plan?.mode!=='production_candidate')return fail(409)}catch{return fail(409)}
  return new Response(raw,{headers:{...h,'Content-Type':'application/json','X-Activation-SHA256':lock}});
 }
+/** Budget revisions are a private operator policy, independent of the member
+ * site activation. The existing worker role may read only the locked decision. */
+export async function budgetPolicy(req,env){
+ const h={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex'};
+ const fail=s=>new Response(null,{status:s,headers:h}),u=new URL(req.url);
+ if(req.method!=='GET'||u.pathname!=='/worker-budget-policy'||u.search||req.headers.has('origin')||u.origin!==httpsOrigin(env.UEBEN_RECOVERY_ORIGIN)||await role(req,env)!=='worker')return fail(403);
+ if(env.UEBEN_BUDGET_POLICY_READY!=='1')return fail(404);
+ const raw=env.UEBEN_BUDGET_POLICY_MANIFEST,lock=env.UEBEN_BUDGET_POLICY_SHA;
+ if(typeof raw!=='string'||enc.encode(raw).length>4096||!HEX.test(lock||'')||await sha(enc.encode(raw))!==lock)return fail(409);
+ try{const p=JSON.parse(raw);if(!p||typeof p!=='object'||Array.isArray(p)||p.format!=='ueben-budget-policy-1'||!HEX.test(p.approval_sha||'')||!HEX.test(p.base_plan_sha||'')||!HEX.test(p.deployment_sha||''))return fail(409)}catch{return fail(409)}
+ return new Response(raw,{headers:{...h,'Content-Type':'application/json','X-Budget-Policy-SHA256':lock}});
+}
