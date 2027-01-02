@@ -19,8 +19,9 @@ The test uses the real local Miniflare D1/R2 implementation and actual loopback 
 ## Inactive persistent member API prototype
 
 `worker/member-api.js` is an isolated production-shaped token-only bridge for
-future Pages integration. It is not wired into the live route. It rejects all
-non-synthetic activation, even if the request supplies correct credentials.
+future Pages integration. It is not wired into the live route. It rejects hosted activation unless invoked through the separately guarded
+hosted dispatcher with exact operator config and deployment/approval pins;
+no credentials or actual activation configuration are included here.
 Private D1 stores SHA256 of opaque short-lived random role capabilities, group
 revocation and expiry, hashed trusted-ingress rate-limit windows (atomic SQL),
 and an explicit current source/package/rights allowlist. No globally reusable
@@ -54,8 +55,8 @@ logout. It is not a real choir rehearsal piece and never writes to the live Site
 
 ### Exact member upload → private scheduler intake bridge
 
-`member-upload.js` handles only the new synthetic-mode authenticated upload
-route. It stores a content-bound immutable upload receipt first, validates the
+`member-upload.js` handles the new authenticated upload route (synthetic mode or inactive
+hosted dispatcher with explicit operator activation). It stores a content-bound immutable upload receipt first, validates the
 supplied PDF container and exact R2 bytes, then atomically commits the queue
 row and provenance receipt. Retries of the identical staged source reconcile
 without creating another job. Unknown legacy queue rows remain untouched: a
@@ -95,3 +96,31 @@ exercise a D1 transaction interruption, prior package readback, rollback,
 withdrawal, and real loopback HTTP original technical sine MP3 readback from
 the isolated worker. This is a separate inactive mode, not a production route
 or rights grant. Legacy publication and member API remain unchanged by default.
+
+
+## Inactive hosted-route dispatch and configuration
+
+The proposed patch has a separate hosted adapter in `worker/hosted-routes.js`
+and `hosted-policy.js`; the original gate delegates only the exact new API
+route set, leaving legacy protected routes alone. No deployment command is
+provided. Default, malformed or partially configured mode denies new routes.
+Hosted mode requires exact HTTPS page/API origins, dedicated separate secrets,
+the actual owner recovery public-key pin and deployment scope, stable member
+slot mode, and an independently locked real cutover receipt configured only by
+the authorized operator. A placeholder receipt is not production permission.
+The Cloudflare adapter uses runtime-provided `request.cf.colo` and sanitized
+`CF-Connecting-IP` for the rate-limit identity. A browser-supplied forwarding or
+identity header is never a substitute. Login fails closed without the trusted
+ingress metadata; actual deployment must recheck the platform property and
+spoof rejection before activation. Hosted review-recovery has a distinct
+machine-only role and origin check; ordinary rendering does not require the
+owner signing key. Existing stage roles and legacy routes remain unchanged.
+
+`tests/hosted-routes.integration.mjs` uses Miniflare D1/R2 and technical
+placeholders (no real network or activation) to prove exact-origin denial,
+missing/mismatched configuration, Cloudflare ingress validation, per-client
+rate bounds, separate roles, revoked sessions and machine path isolation.
+Existing local member/review/visibility regression tests still pass. The
+previous independent temporary HTTPS fixture used the exact local synthetic
+routes and verified real external transport; this code-only hosted adapter
+must still be checked in the actual deployment environment.

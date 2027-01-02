@@ -1,7 +1,12 @@
 import {PracticeApi} from './protected_client.mjs';
 import {catalogueEntries} from './protected_player_data.mjs';
 const $=id=>document.getElementById(id);
-const api=new PracticeApi({origin:document.documentElement.dataset.apiOrigin,localTest:true});
+const setup=document.documentElement.dataset;
+if(setup.localFixture!=='1'&&(!setup.frontendOrigin||location.origin!==setup.frontendOrigin||location.protocol!=='https:')){
+ $('login').hidden=true;$('status').textContent='This library must be opened at its approved website address.';throw Error('Inexact frontend origin');
+}
+const api=new PracticeApi({origin:setup.apiOrigin,localTest:setup.localFixture==='1'});
+$('login').hidden=false;
 let epoch=0,expires=0,sessionTimer=null,playerTimer=null,entries=[],frame=null,pending=null,canUpload=false;
 const status=(text)=>{$('status').textContent=text;};
 function setVisible(visible){$('password').type=visible?'text':'password';$('show').textContent=visible?'Hide':'Show';$('show').setAttribute('aria-label',visible?'Hide password':'Show password');}

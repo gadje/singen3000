@@ -92,3 +92,17 @@ full-player browser fixture exercises the actual generic UI via two origins
 and the original technical one-second sine transport fixture. There are no
 real source assets or live backend configuration here. Browser/microphone
 acceptance remains separate from real service and owner cutover approval.
+
+
+## Code-only HTTPS candidate (not deployed)
+
+`node build_practiceroom_candidate.mjs NEW_DIRECTORY EXACT_FRONTEND_HTTPS EXACT_API_HTTPS`
+assembles the generic exercise routes and protected library client. The
+candidate contains only application HTML/JS: no private music/score bytes,
+passwords, decryption keys or machine credentials. The password form is hidden
+until the exact approved HTTPS frontend origin is independently checked in the
+browser. All backend requests go to the exact pinned origin, no redirects,
+cookies or saved token. The generic exercises are static and would be
+publicly accessible if released; confirm their intended audience before
+any actual Pages change. No DNS, Pages settings, existing player or
+site deployment is made by this build.

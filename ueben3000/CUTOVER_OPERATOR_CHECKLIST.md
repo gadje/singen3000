@@ -13,7 +13,7 @@ currently published website or render schedule.
 | New-score core | Actual authorized supplied score: verified source/transcription/timing, 12 tracks, 925/925 quality checks, three targeted repairs, exact decode/hash and real private player controls; $1.835286 total test cost; distribution was not authorized, so not published. |
 | Drive and member intake | Actual read-only Drive owner identity/filter; isolated exact upload PDF receipts, durable job acknowledgement and combined priority-aware two-distinct-source intake. Failed attempts are held and unrelated jobs may continue. |
 | Unseen independent voices | Exact held review packet now extracts whole source coverage, two locked metadata readings and localized disputes. Only separately reviewed explicit part assignment turns a complete scope into a worker correction; exact draft and separate verification still gate rendering. Missing source regions are held. No extra paid API necessary for the fixture. |
-| Private review | Isolated actual HTTP encrypted review and owner-signed immutable recovery; original evidence never replaced, old authorization history retained, exact key-loss renewal/retry. Real owner recovery key custody/pinning still required. |
+| Private review | Isolated actual HTTP encrypted review and owner-signed immutable recovery; original evidence never replaced, old authorization history retained, exact key-loss renewal/retry. Owner provided an Ed25519 public key; exact fingerprint verified and pinned in private staging configuration. Real activation and deployment scope still required. |
 | Practice room | Generic local Pages preview and real two-origin Chromium protected library/full rehearsal player tests pass, including mobile viewport, play/loop, password visibility, role-based upload, lock and expiry. Synthetic fixtures only; no real backend activated. |
 | Member-visible publication | Isolated D1/R2 independently approved stable member slot, interrupted approval transaction, previous player retained, exact receipt and immutable assets, post-approval private MP3 readback, rollback or safety suspension. No live route or member slot enabled. |
 | Isolated hosted HTTPS | Separate temporary Cloudflare-backed synthetic fixture verified exact `https://singen3000.com` CORS, distinct password/listen/upload/worker roles, exact stem hash readback, duplicate upload and durable receipt/ack. An attempted `CF-Connecting-IP` spoof was rejected; `X-Forwarded-For` can be spoofed, so must not be trusted. Actual hosted stable-member approval, prior player while new candidate staged, exact rollback/withdrawal, and owner-signed two-version encrypted recovery passed using ephemeral fixture keys. Fixture disabled and restored to private afterwards; this is not production authority or an active custom-domain browser test. |
@@ -48,9 +48,8 @@ receipts into the real cutover checklist or use placeholders as approvals.
    (where not already configured) are separate stable upload-intake,
    member-approval, member rate-limit key and owner recovery public-key pin;
    do not store source files, mutable queue IDs or lists in secrets. Set the
-   exact backend/frontend origins and trust boundary in configuration. Decide
-   real owner recovery key custody and independently authenticate its public
-   fingerprint; no private key in Git, chat, static frontend or worker
+   exact backend/frontend origins and trust boundary in configuration. The owner generated an encrypted Ed25519 recovery private key locally and supplied
+   only the public key. Its fingerprint has been verified and staged; no private key in Git, chat, static frontend or worker
    metadata. Provision actual roles only after confirmed platform/owner
    scope. Keep all new routes disabled until isolated hosted authorization
    and package/readback tests pass.

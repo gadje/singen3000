@@ -2,6 +2,7 @@
  * Persistent D1 short-lived opaque roles, exact-approved split-package reads,
  * no legacy decryption key or long-lived ticket leaves the backend.
  */
+import {hostedAllowed,trustedCloudflareClient} from './hosted-policy.js';
 import {checkMetadata} from './pieces.js';
 import {HEX,hex,sha,readManifest,manifestPath,streamSplitPlayer} from './split-storage.js';
 import {queue,ticket} from './queue.js';
@@ -73,10 +74,13 @@ async function exactApproved(env,id){
 /** Caller must provide trusted platform client identity; never a supplied HTTP header.
  * Only local synthetic activation is presently implemented; no production route.
  */
-export async function memberApi(req,env,{localSynthetic=false,trustedClientId=null,now=()=>Date.now()}={}){
+export async function memberApi(req,env,{localSynthetic=false,hosted=false,trustedClientId=null,now=()=>Date.now()}={}){
  const front=configuredOrigin(env.UEBEN_MEMBER_FRONTEND_ORIGIN,localSynthetic),back=configuredOrigin(env.UEBEN_MEMBER_API_ORIGIN,localSynthetic);
  const u=new URL(req.url),requestOrigin=req.headers.get('origin');const basic={'Cache-Control':'private, no-store','Vary':'Origin','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex'};
- if(!localSynthetic||env.UEBEN_MEMBER_API_MODE!=='synthetic-local'||!front||!back||front===back||u.origin!==back||requestOrigin!==front)return new Response(null,{status:403,headers:basic});
+ const synthetic=localSynthetic&&env.UEBEN_MEMBER_API_MODE==='synthetic-local';
+ const production=hostedAllowed(req,env,hosted)&&!localSynthetic;
+ if(production)trustedClientId=trustedCloudflareClient(req);
+ if((!synthetic&&!production)||!front||!back||front===back||u.origin!==back||requestOrigin!==front)return new Response(null,{status:403,headers:basic});
  const headers={...basic,'Access-Control-Allow-Origin':front};const response=(status,body=null,more={})=>body===null?new Response(null,{status,headers:{...headers,...more}}):Response.json(body,{status,headers:{...headers,...more}});
  const path=u.pathname;const methods=routeMethods[path];if(!methods)return response(404);
  const time=now(),ttl=Number(env.UEBEN_MEMBER_TTL_MS),limit=Number(env.UEBEN_MEMBER_RATE_LIMIT);
@@ -97,7 +101,7 @@ export async function memberApi(req,env,{localSynthetic=false,trustedClientId=nu
   if(path==='/v1/logout'){const s=await cap(req,env.DB,null,time);if(!s)return response(401);await env.DB.prepare('DELETE FROM member_api_sessions WHERE group_id=?').bind(s.group_id).run();return response(204);}
   if(path==='/v1/upload-queue'||path==='/v1/upload-score'){
    if(!await cap(req,env.DB,'upload',time))return response(403);
-   if(path==='/v1/upload-score')return await admitMemberUpload(req,env,headers,{localSynthetic,now});
+   if(path==='/v1/upload-score')return await admitMemberUpload(req,env,headers,{localSynthetic,hosted:production,now});
    // Internal legacy capability used only server-side for existing protected
    // upload logic. Never returned to the frontend, never stored in Pages.
    const h=new Headers(req.headers);h.set('Authorization','Bearer '+await ticket(env));

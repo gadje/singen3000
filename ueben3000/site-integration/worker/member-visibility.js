@@ -2,6 +2,7 @@
  * Synthetic local mode only: no production service route/credential.
  * Previous approved immutable audio stays readable until atomic approval swap.
  */
+import {hostedAllowed} from './hosted-policy.js';
 import {HEX,hex,sha,readExact,readManifest,manifestPath,stemPath,MANIFEST_MAX,STEM_MAX} from './split-storage.js';
 import {checkMetadata} from './pieces.js';
 const enc=new TextEncoder();
@@ -41,11 +42,13 @@ const slot=(db,id)=>db.prepare('SELECT * FROM member_visible_slots WHERE source=
 const proof=(db,h)=>db.prepare('SELECT * FROM member_visibility_proofs WHERE proof_sha=?').bind(h).first();
 const view=r=>({source:r.source,package:r.package_hash,rights_sha:r.rights_sha,proof_sha:r.proof_sha,generation:r.generation,enabled:r.enabled===1});
 const activated=(s,h)=>({ok:true,state:'approved',...view(s),operation_sha:h});
-export async function memberVisibility(req,env,{localSynthetic=false}={}){
+export async function memberVisibility(req,env,{localSynthetic=false,hosted=false}={}){
  const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
  const send=(b,status=200)=>Response.json(b,{headers,status});
  const u=new URL(req.url);
- if(!localSynthetic||env.UEBEN_MEMBER_API_MODE!=='synthetic-local'||env.UEBEN_MEMBER_STABLE_SLOT!=='1'||env.UEBEN_MEMBER_VISIBILITY_MODE!=='synthetic-local'||env.UEBEN_REVISION_ENABLED!=='1'||u.origin!==env.UEBEN_MEMBER_API_ORIGIN||u.pathname!=='/member-visibility'||req.headers.has('origin'))return send({message:'Unavailable'},403);
+ const synthetic=localSynthetic&&env.UEBEN_MEMBER_API_MODE==='synthetic-local'&&env.UEBEN_MEMBER_VISIBILITY_MODE==='synthetic-local';
+ const production=!localSynthetic&&hostedAllowed(req,env,hosted);
+ if((!synthetic&&!production)||env.UEBEN_MEMBER_STABLE_SLOT!=='1'||env.UEBEN_REVISION_ENABLED!=='1'||u.origin!==env.UEBEN_MEMBER_API_ORIGIN||u.pathname!=='/member-visibility'||req.headers.has('origin'))return send({message:'Unavailable'},403);
  if(!await allowed(req,env))return send({message:'Unauthorized'},401);
  const db=env.DB,bucket=env.BUCKET,action=u.searchParams.get('action');
  if(!db||!bucket)return send({message:'Unavailable'},503);

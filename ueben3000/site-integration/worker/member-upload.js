@@ -2,6 +2,7 @@
  * Existing legacy uploads/Drive queue rows never become new member receipts by
  * inference. Only an authenticated newly submitted exact PDF can create one.
  */
+import {hostedAllowed} from './hosted-policy.js';
 import {HEX,hex,sha,readExact} from './split-storage.js';
 const MAX=20*1024*1024, enc=new TextEncoder();
 const proofFormat='ueben-member-upload-receipt-1';
@@ -14,8 +15,8 @@ function validPDF(raw){const dec=new TextDecoder();return raw.length>=20&&/^%PDF
 async function get(db,id){return db.prepare('SELECT * FROM member_upload_receipts WHERE source=?').bind(id).first()}
 const queued=(db,id)=>db.prepare('SELECT id,name,status,job_key FROM score_queue WHERE id=?').bind(id).first();
 async function verifiedObject(env,r){const raw=await readExact(await env.BUCKET.get('scores/'+r.source),MAX);if(raw.length!==r.bytes||!validPDF(raw)||await sha(raw)!==r.source||await receiptSHA(r)!==r.receipt_sha)throw Error('Exact upload receipt/bytes mismatch');return raw;}
-export async function admitMemberUpload(req,env,headers,{localSynthetic=false,now=()=>Date.now()}={}){
- const send=(data,status=200)=>Response.json(data,{headers,status});if(!localSynthetic||env.UEBEN_MEMBER_API_MODE!=='synthetic-local')return send({message:'Not enabled'},403);
+export async function admitMemberUpload(req,env,headers,{localSynthetic=false,hosted=false,now=()=>Date.now()}={}){
+ const send=(data,status=200)=>Response.json(data,{headers,status});if(!(localSynthetic&&env.UEBEN_MEMBER_API_MODE==='synthetic-local')&&!(!localSynthetic&&hostedAllowed(req,env,hosted)))return send({message:'Not enabled'},403);
  let name;try{name=decodeURIComponent(req.headers.get('x-name')||'').trim()}catch{};
  if(!name||name.length>200||!/^.+\.pdf$/i.test(name)||/[\\/\x00-\x1f]/.test(name)||req.headers.get('content-type')!=='application/pdf')return send({message:'Choose a PDF with a valid filename'},400);
  let raw;try{raw=await bounded(req,MAX)}catch{return send({message:'Choose a bounded PDF'},413)}if(!validPDF(raw))return send({message:'Incomplete PDF'},400);
@@ -51,10 +52,10 @@ export async function admitMemberUpload(req,env,headers,{localSynthetic=false,no
 }
 async function allowed(req,env){const m=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('Authorization')||''),secret=env.UEBEN_UPLOAD_INTAKE_SECRET;if(!m||!HEX.test(secret||'')||[env.UEBEN_MEMBER_RATE_KEY,env.CHOIR_ACCESS,env.CHOIR_UPLOAD,env.CHOIR_UNWRAP].includes(secret))return false;const k=await crypto.subtle.importKey('raw',crypto.getRandomValues(new Uint8Array(32)),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);const mac=await crypto.subtle.sign('HMAC',k,enc.encode(secret));return crypto.subtle.verify('HMAC',k,mac,enc.encode(m[1]));}
 /** Dedicated machine role, no browser CORS, exact immutable source receipt. */
-export async function uploadIntake(req,env,{localSynthetic=false}={}){
+export async function uploadIntake(req,env,{localSynthetic=false,hosted=false}={}){
  const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex'};const send=(d,s=200)=>Response.json(d,{status:s,headers});
  const u=new URL(req.url);let expected;try{const x=new URL(env.UEBEN_UPLOAD_INTAKE_ORIGIN||env.UEBEN_MEMBER_API_ORIGIN);if(x.username||x.password||x.pathname!=='/'||x.search||x.hash||!['https:','http:'].includes(x.protocol)||x.protocol==='http:'&&!['127.0.0.1','localhost'].includes(x.hostname))return send({},403);expected=x.origin}catch{return send({},403)}
- if(!localSynthetic||env.UEBEN_MEMBER_API_MODE!=='synthetic-local'||u.origin!==expected||u.pathname!=='/worker-upload-intake'||!await allowed(req,env)||req.headers.has('Origin'))return send({},403);
+ if((!(localSynthetic&&env.UEBEN_MEMBER_API_MODE==='synthetic-local')&&!(!localSynthetic&&hostedAllowed(req,env,hosted)))||u.origin!==expected||u.pathname!=='/worker-upload-intake'||!await allowed(req,env)||req.headers.has('Origin'))return send({},403);
  const action=u.searchParams.get('action'),id=u.searchParams.get('source');
  try{
   if(req.method==='GET'&&action==='list'&&u.searchParams.size===1){const rows=await env.DB.prepare("SELECT r.*,q.job_key AS queue_capability FROM member_upload_receipts r JOIN score_queue q ON q.id=r.source AND q.status='Queued' WHERE r.state='queued' ORDER BY r.created,r.source LIMIT 32").all();const out=[];for(const r of rows.results){if(await receiptSHA(r)!==r.receipt_sha||!HEX.test(r.queue_capability||''))return send({},409);out.push({...receipt(r),receipt_sha:r.receipt_sha,queue_capability:r.queue_capability});}return send({format:'ueben-upload-intake-list-1',uploads:out});}
